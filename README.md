@@ -23,6 +23,20 @@ flowchart LR
 
 ## 1. Run the Self-Hosted Server
 
+### Option A: Docker (Recommended)
+
+```bash
+AUTH_TOKEN="your-strong-secret-token" docker compose up -d --build
+```
+
+Or with `docker` directly:
+```bash
+docker build -t pocketsentry-server ./server
+docker run -d --name pocketsentry-server -p 8080:8080 -e AUTH_TOKEN="your-strong-secret-token" pocketsentry-server
+```
+
+### Option B: Node.js Directly
+
 ```bash
 cd server
 npm install
