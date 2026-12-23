@@ -3,8 +3,11 @@ package com.example.remoteav
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,8 +49,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.stopServiceBtn).setOnClickListener {
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(KEY_AUTO_START, false)
+                .apply()
             stopService(Intent(this, MonitorService::class.java))
             statusText.text = "Service stopped."
+        }
+
+        findViewById<Button>(R.id.batteryOptBtn).setOnClickListener {
+            requestBatteryOptimizationExemption()
+        }
+    }
+
+    private fun requestBatteryOptimizationExemption() {
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+            statusText.text = "Battery optimization is already disabled for PocketSentry."
+            return
+        }
+        try {
+            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
     }
 
@@ -83,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putString(KEY_SERVER_URL, url)
             .putString(KEY_TOKEN, token)
+            .putBoolean(KEY_AUTO_START, true)
             .apply()
 
         val intent = Intent(this, MonitorService::class.java).apply {
@@ -94,8 +121,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val PREFS_NAME = "remote_av_prefs"
-        private const val KEY_SERVER_URL = "server_url"
-        private const val KEY_TOKEN = "auth_token"
+        const val PREFS_NAME = "remote_av_prefs"
+        const val KEY_SERVER_URL = "server_url"
+        const val KEY_TOKEN = "auth_token"
+        const val KEY_AUTO_START = "auto_start"
     }
 }
