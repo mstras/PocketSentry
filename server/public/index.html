@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PocketSentry</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1>PocketSentry</h1>
+      <div class="badges">
+        <span id="wsBadge" class="badge offline">Server: Disconnected</span>
+        <span id="deviceBadge" class="badge offline">Device: Offline</span>
+      </div>
+    </header>
+
+    <section class="card auth-card">
+      <label for="tokenInput">Auth Token</label>
+      <div class="row">
+        <input id="tokenInput" type="password" placeholder="Enter server AUTH_TOKEN" />
+        <button id="connectBtn" class="btn primary">Connect</button>
+      </div>
+    </section>
+
+    <section class="card controls-card">
+      <div class="controls">
+        <button id="startVideoBtn" class="btn primary" disabled>Start Video + Audio</button>
+        <button id="startAudioBtn" class="btn secondary" disabled>Start Audio Only</button>
+        <button id="stopBtn" class="btn danger" disabled>Stop Stream</button>
+        <button id="recordBtn" class="btn outline" disabled>Record Locally</button>
+      </div>
+      <p id="statusText" class="status">Enter your auth token and click Connect.</p>
+    </section>
+
+    <section class="card media-card">
+      <video id="remoteVideo" autoplay playsinline controls></video>
+      <div id="audioPlaceholder" class="audio-placeholder hidden">
+        <span>Audio-only stream active</span>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

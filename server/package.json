@@ -1,0 +1,13 @@
+{
+  "name": "remote-av-server",
+  "version": "1.0.0",
+  "description": "Self-hosted WebSocket signaling server and web dashboard for PocketSentry",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
