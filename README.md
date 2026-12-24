@@ -26,13 +26,12 @@ flowchart LR
 ### Option A: Docker (Recommended)
 
 ```bash
-AUTH_TOKEN="your-strong-secret-token" docker compose up -d --build
+AUTH_TOKEN="your-strong-secret-token" docker compose up -d
 ```
 
-Or with `docker` directly:
+Or build/run with `docker` directly:
 ```bash
-docker build -t pocketsentry-server ./server
-docker run -d --name pocketsentry-server -p 8080:8080 -e AUTH_TOKEN="your-strong-secret-token" pocketsentry-server
+docker run -d --name pocketsentry-server -p 8080:8080 -e AUTH_TOKEN="your-strong-secret-token" ghcr.io/mstras/pocketsentry-server:latest
 ```
 
 ### Option B: Node.js Directly

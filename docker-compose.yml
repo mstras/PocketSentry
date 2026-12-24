@@ -1,6 +1,6 @@
 services:
   pocketsentry:
-    build: ./server
+    image: ghcr.io/mstras/pocketsentry-server:latest
     container_name: pocketsentry-server
     restart: unless-stopped
     ports:
