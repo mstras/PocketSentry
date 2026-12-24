@@ -4,7 +4,10 @@ services:
     container_name: pocketsentry-server
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      # Change HOST_PORT in .env to use another port. The container side stays 8080.
+      - "${HOST_PORT:-8080}:8080"
     environment:
-      - PORT=8080
-      - AUTH_TOKEN=${AUTH_TOKEN:-changeme-secret-token}
+      # Address your phones use, e.g. https://sentry.example.com (optional)
+      - PUBLIC_URL=${PUBLIC_URL:-}
+    volumes:
+      - ./data:/data

@@ -1,15 +1,16 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
-RUN npm install --omit=dev
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
-COPY server.js ./
+COPY *.js ./
 COPY public ./public
 
 ENV PORT=8080
-ENV AUTH_TOKEN=changeme-secret-token
+ENV DATA_DIR=/data
+VOLUME /data
 
 EXPOSE 8080
 

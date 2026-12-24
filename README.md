@@ -26,59 +26,79 @@ flowchart LR
 ### Option A: Docker (Recommended)
 
 ```bash
-AUTH_TOKEN="your-strong-secret-token" docker compose up -d
+docker compose up -d
+docker logs pocketsentry-server
 ```
 
-Or build/run with `docker` directly:
-```bash
-docker run -d --name pocketsentry-server -p 8080:8080 -e AUTH_TOKEN="your-strong-secret-token" ghcr.io/mstras/pocketsentry-server:latest
-```
+The log shows a **setup code**. Open `http://localhost:8080`, enter the code, and create your admin account.
+
+Accounts and paired devices are stored in `./data`, so keep that folder. Optional settings go in a `.env` file next to `docker-compose.yml`:
+
+| Setting | What it does |
+| --- | --- |
+| `HOST_PORT` | Port on the host. Default `8080`. |
+| `PUBLIC_URL` | Address your phones use, such as `https://sentry.example.com`. Pre-fills pairing codes. |
 
 ### Option B: Node.js Directly
 
+Needs Node.js 22.13 or newer.
+
 ```bash
 cd server
 npm install
-AUTH_TOKEN="your-strong-secret-token" PORT=8080 npm start
-```
-
-On Windows PowerShell:
-```powershell
-cd server
-npm install
-$env:AUTH_TOKEN="your-strong-secret-token"
-$env:PORT="8080"
 npm start
 ```
 
-Open `http://localhost:8080` in your browser, enter your `AUTH_TOKEN`, and click **Connect**.
+`PORT`, `PUBLIC_URL`, `DATA_DIR` and `TRUST_PROXY` can be set as environment variables. `TRUST_PROXY` lists the proxies whose forwarded headers are believed. By default that is any private address.
 
-> **Important for remote access:** Browsers only allow WebRTC on `https://` origins (or `http://localhost`). For remote use over the internet, put the server behind a reverse proxy with TLS (such as Caddy or Nginx + Let's Encrypt) and connect using `wss://your-domain.com/ws`.
+### Remote access
 
----
+Put the server behind a reverse proxy with TLS, such as Caddy, Nginx or Pangolin. Over plain `http://`, logins and device keys can be read by others on the network.
 
-## 2. Build & Sideload the Android App
+If the proxy has its own login page, phones can't get past it. Turn it off for this hostname, or bypass it for `/ws` and `/api/pair`.
 
-1. Open the `android/` folder in **Android Studio**.
-2. Sync Gradle and build a signed APK (**Build > Generate Signed Bundle / APK > APK**), or build a debug APK for testing.
-3. Enable **Developer Options > USB Debugging** on your Android device and install via ADB:
-   ```powershell
-   adb install app\build\outputs\apk\debug\app-debug.apk
-   ```
-4. Open **PocketSentry** on the phone:
-   - Enter your WebSocket URL (e.g., `wss://your-domain.com/ws`, or `ws://10.0.2.2:8080/ws` on the Android Emulator).
-   - Enter the same `AUTH_TOKEN`.
-   - Tap **Start Remote Monitor Service** and grant Camera, Microphone, and Notification permissions.
-   - *(Optional)* Exempt the app from Battery Optimization in Android Settings if the phone will sit idle for long periods.
+### Forgot the password?
+
+```bash
+docker exec pocketsentry-server node reset-login.js
+docker restart pocketsentry-server
+docker logs --tail 20 pocketsentry-server
+```
+
+This gives you a new setup code. Paired devices are kept.
 
 ---
 
-## 3. Using the Web Dashboard
+## 2. Install the Android App
 
-- **Start Video + Audio**: Remotely starts camera + microphone capture and streams to the dashboard.
-- **Start Audio Only**: Remotely starts microphone-only capture for live listening.
-- **Stop Stream**: Stops camera/mic capture on the phone while keeping the signaling connection open.
-- **Record Locally**: Records the incoming live stream in your browser and downloads a `.webm` file when stopped.
+1. Download `PocketSentry-debug.apk` from [Releases](https://github.com/mstras/PocketSentry/releases), or open `android/` in **Android Studio** and build it.
+2. Install it on the phone, directly or with `adb install PocketSentry-debug.apk`. If Android refuses to update an older copy, uninstall that copy first.
+
+## 3. Pair a Phone
+
+1. In the dashboard, choose **Add device**, check the server address, and create a code.
+2. In the app, tap **Scan QR code**, or type the address and code. Codes work once and expire after 5 minutes.
+3. Tap **Start Remote Monitor Service** and grant Camera, Microphone and Notification permissions.
+4. *(Optional)* Tap **Disable Battery Optimization** if the phone will sit idle for long periods.
+
+Each phone gets its own key, so removing one from the dashboard doesn't affect the others.
+
+---
+
+## 4. Using the Web Dashboard
+
+Each phone has its own card:
+
+- **Video + audio** or **Audio only** starts a live stream. You can watch several phones at once.
+- **Stop** turns off the phone's camera and microphone. Closing the dashboard does too.
+- **Record** saves the stream in your browser and downloads a `.webm` file when stopped.
+- **Rename** and **Remove** manage the phone.
+
+One browser can watch a phone at a time. A second one is offered **Take over**.
+
+## Upgrading from 0.1
+
+`AUTH_TOKEN` is gone. Update the server and the app together, create your admin account, then pair each phone.
 
 ## License
 

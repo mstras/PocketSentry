@@ -50,7 +50,7 @@ class WebRtcClient(
         audioDeviceModule.release()
     }
 
-    fun startStream(includeVideo: Boolean) {
+    fun startStream(includeVideo: Boolean, sessionId: String) {
         stopStream()
 
         val iceServers = listOf(
@@ -64,6 +64,7 @@ class WebRtcClient(
             override fun onIceCandidate(candidate: IceCandidate) {
                 onSignal(JSONObject().apply {
                     put("type", "ice")
+                    put("sessionId", sessionId)
                     put("candidate", candidate.sdp)
                     put("sdpMid", candidate.sdpMid)
                     put("sdpMLineIndex", candidate.sdpMLineIndex)
@@ -115,6 +116,7 @@ class WebRtcClient(
                 peerConnection?.setLocalDescription(SimpleSdpObserver(), desc)
                 onSignal(JSONObject().apply {
                     put("type", "offer")
+                    put("sessionId", sessionId)
                     put("sdp", desc.description)
                 })
             }
