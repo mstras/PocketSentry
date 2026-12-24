@@ -80,3 +80,7 @@ Open `http://localhost:8080` in your browser, enter your `AUTH_TOKEN`, and click
 - **Start Audio Only**: Remotely starts microphone-only capture for live listening.
 - **Stop Stream**: Stops camera/mic capture on the phone while keeping the signaling connection open.
 - **Record Locally**: Records the incoming live stream in your browser and downloads a `.webm` file when stopped.
+
+## License
+
+Copyright © 2026 Michael Strasser. All rights reserved. The source code is published for viewing only: it may not be used, copied, modified, hosted or redistributed without written permission. See [LICENSE](LICENSE).
