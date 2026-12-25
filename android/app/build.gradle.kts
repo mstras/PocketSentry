@@ -8,15 +8,27 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.remoteav"
+        applicationId = "com.strasserco.pocketsentry"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
     }
 
+    // GitHub Actions provides the signing key. Without one, release builds are left unsigned.
+    val keystore = System.getenv("ANDROID_KEYSTORE_FILE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = "pocketsentry"
+            keyPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
