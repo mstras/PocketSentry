@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: robolectric-4.14.1-sdk34
+          key: robolectric-4.14.1-sdk29-sdk34
 
       - name: Test app and draw its screens
         working-directory: android
@@ -85,6 +85,8 @@ jobs:
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$tools/apksigner" verify --print-certs PocketSentry.apk
           "$tools/aapt2" dump badging PocketSentry.apk | grep -E "^(package|application):"
+          version="$("$tools/aapt2" dump badging PocketSentry.apk | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")"
+          echo "TEST_BUILD_NAME=Test build: $version, $(TZ=America/New_York date '+%b %-d, %Y, %-I:%M %p') ET" >> "$GITHUB_ENV"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -97,7 +99,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'latest' }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && format('PocketSentry {0}', github.ref_name) || 'PocketSentry Latest Build' }}
-          generate_release_notes: true
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('PocketSentry {0}', github.ref_name) || env.TEST_BUILD_NAME }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          body: ${{ !startsWith(github.ref, 'refs/tags/') && format('The newest code from `main`, built from {0}. For everyday use, get the latest numbered release instead.', github.sha) || '' }}
+          generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/') }}
           files: PocketSentry.apk
           overwrite: true

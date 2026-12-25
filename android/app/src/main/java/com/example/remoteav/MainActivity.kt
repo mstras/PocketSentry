@@ -103,6 +103,21 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.batteryOptBtn).setOnClickListener {
             requestBatteryOptimizationExemption()
         }
+
+        if (savedInstanceState == null) resumeIfAsked(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        resumeIfAsked(intent)
+    }
+
+    /** The "Tap to resume monitoring" notification opens this screen. */
+    private fun resumeIfAsked(intent: Intent) {
+        if (!intent.getBooleanExtra(ResumeNotification.EXTRA_RESUME, false)) return
+        if (MonitorState.current == MonitorState.OFF && ResumeNotification.shouldResume(this)) {
+            ensurePermissionsAndStart()
+        }
     }
 
     override fun onStart() {
@@ -219,6 +234,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopMonitorService() {
+        ResumeNotification.cancel(this)
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putBoolean(KEY_AUTO_START, false)
             .apply()

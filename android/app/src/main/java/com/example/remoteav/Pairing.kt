@@ -46,6 +46,8 @@ class PairingStore(context: Context) {
             .apply()
     }
 
+    val isPaired: Boolean get() = prefs.contains("data")
+
     /** Returns null if this phone isn't paired, or the saved pairing can't be read. */
     fun load(): Pairing? {
         val iv = prefs.getString("iv", null) ?: return null
