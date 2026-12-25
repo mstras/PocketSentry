@@ -146,7 +146,7 @@ Install the new APK on each phone. If Android refuses the update, the installed 
 | "Request blocked: it came from another site" | Set `PUBLIC_URL` to the address in your browser. |
 | The phone is online but the stream fails | Put the phone and browser on the same Wi-Fi. If that works, the other network is blocking direct streams: turn on the [relay](#relay). |
 | The phone goes offline when idle | Tap **Battery settings** in the app. |
-| Monitoring doesn't restart after a reboot | Newer Android versions can block this. Open the app and tap **Start monitoring**. |
+| The phone is offline after a restart or app update | Unlock it and tap the **Tap to resume monitoring** notification. Android 11 and newer need that tap before an app can use the camera and microphone. |
 
 **Forgot the password?** This gives you a new setup code and keeps your paired phones:
 

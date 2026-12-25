@@ -64,10 +64,14 @@ class MonitorService : Service(), SignalingClient.Listener {
         try {
             startForegroundWithType("Connecting...")
         } catch (_: Exception) {
-            // Newer Android versions refuse camera/microphone services started in the background.
+            // Newer Android versions refuse camera/microphone services started in the background,
+            // such as when Android restarts this one after it ran out of memory.
+            if (ResumeNotification.shouldResume(this)) ResumeNotification.show(this)
             stopSelf()
             return START_NOT_STICKY
         }
+
+        ResumeNotification.cancel(this)
 
         val pairing = PairingStore(this).load()
         if (pairing == null) {
