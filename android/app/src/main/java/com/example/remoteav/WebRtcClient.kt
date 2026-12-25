@@ -1,6 +1,7 @@
 package com.example.remoteav
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -50,13 +51,10 @@ class WebRtcClient(
         audioDeviceModule.release()
     }
 
-    fun startStream(includeVideo: Boolean, sessionId: String) {
+    fun startStream(includeVideo: Boolean, sessionId: String, iceServers: JSONArray?) {
         stopStream()
 
-        val iceServers = listOf(
-            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-        )
-        val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
+        val rtcConfig = PeerConnection.RTCConfiguration(parseIceServers(iceServers)).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
 
@@ -121,6 +119,19 @@ class WebRtcClient(
                 })
             }
         }, offerConstraints)
+    }
+
+    /** The server sends these with each stream, including a temporary login for its relay. */
+    private fun parseIceServers(servers: JSONArray?): List<PeerConnection.IceServer> {
+        if (servers == null) return emptyList()
+        return (0 until servers.length()).map { i ->
+            val server = servers.getJSONObject(i)
+            val urls = server.getJSONArray("urls")
+            PeerConnection.IceServer.builder((0 until urls.length()).map { urls.getString(it) })
+                .setUsername(server.optString("username"))
+                .setPassword(server.optString("credential"))
+                .createIceServer()
+        }
     }
 
     fun setRemoteAnswer(sdp: String) {

@@ -1,6 +1,6 @@
 {
   "name": "pocketsentry-server",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Self-hosted WebSocket signaling server and web dashboard for PocketSentry",
   "main": "server.js",

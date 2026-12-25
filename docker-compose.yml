@@ -9,5 +9,40 @@ services:
     environment:
       # Address your phones use, e.g. https://sentry.example.com (optional)
       - PUBLIC_URL=${PUBLIC_URL:-}
+      # Relay for networks that block direct streams (optional, see README)
+      - TURN_HOST=${TURN_HOST:-}
+      - TURN_PORT=${TURN_PORT:-3478}
+      - TURN_SECRET=${TURN_SECRET:-}
     volumes:
       - ./data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      start_period: 10s
+
+  # Starts only with COMPOSE_PROFILES=turn in .env
+  turn:
+    image: coturn/coturn:4.9
+    container_name: pocketsentry-turn
+    profiles: ["turn"]
+    restart: unless-stopped
+    depends_on:
+      pocketsentry:
+        condition: service_healthy
+    ports:
+      - "${TURN_PORT:-3478}:3478/udp"
+      - "${TURN_PORT:-3478}:3478/tcp"
+      - "20160-20209:20160-20209/udp"
+    environment:
+      # Your public IP address. Looked up automatically when empty.
+      - REAL_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}
+    volumes:
+      # The server writes the relay's settings here.
+      - ./data/turn:/turn:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        [ -r /turn/turnserver.conf ] || { echo "Set TURN_HOST in .env first."; exit 1; }
+        ip="$$(detect-external-ip)" || exit 1
+        echo "Relay address: $$ip"
+        exec turnserver -c /turn/turnserver.conf --external-ip="$$ip" --allowed-peer-ip="$$(hostname -i)"

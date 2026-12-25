@@ -118,7 +118,7 @@ class MonitorService : Service(), SignalingClient.Listener {
     private fun startStream(message: JSONObject, includeVideo: Boolean) {
         val id = message.optString("sessionId")
         sessionId = id
-        webRtcClient?.startStream(includeVideo, id)
+        webRtcClient?.startStream(includeVideo, id, message.optJSONArray("iceServers"))
     }
 
     private fun handleMessage(message: JSONObject) {

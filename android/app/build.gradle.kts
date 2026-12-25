@@ -11,8 +11,8 @@ android {
         applicationId = "com.strasserco.pocketsentry"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // GitHub Actions provides the signing key. Without one, release builds are left unsigned.

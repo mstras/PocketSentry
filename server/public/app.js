@@ -1,8 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const show = (el, visible) => el.classList.toggle('hidden', !visible);
 
-const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
-
 let ws = null;
 let signedIn = false;
 let publicUrl = '';
@@ -250,10 +248,10 @@ class DeviceCard {
     status.append(button);
   }
 
-  async onOffer({ sdp, sessionId }) {
+  async onOffer({ sdp, sessionId, iceServers }) {
     if (!this.tile) return;
     this.closePeer();
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
     this.sessionId = sessionId;
     const signal = (payload) => send({ ...payload, deviceId: this.id, sessionId });
@@ -280,7 +278,7 @@ class DeviceCard {
       } else if (pc.connectionState === 'disconnected') {
         this.label('Weak connection. Trying to recover…');
       } else if (pc.connectionState === 'failed') {
-        this.fail('Could not connect to the phone. Its network may be blocking direct streams.');
+        this.fail('Could not connect to the phone. A network in between may be blocking the stream.');
       }
     };
 

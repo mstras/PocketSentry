@@ -1,11 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const WebSocket = require('ws');
 const { createServer, cleanServerUrl } = require('../app');
+const { createIceServers } = require('../turn');
 
 const PASSWORD = 'correct horse battery';
 
@@ -214,6 +216,38 @@ test('accounts and devices survive a restart; reset keeps devices', async (t) =>
   assert.equal(two.store.listDevices().length, 1);
   two.store.close();
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+});
+
+test('each stream gets a temporary relay login, and the secret survives a restart', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const s = await start(t, { dataDir, turn: { host: 'turn.example.com', port: 3479 } });
+  const conf = path.join(dataDir, 'turn', 'turnserver.conf');
+  const secret = /^static-auth-secret=(.+)$/m.exec(fs.readFileSync(conf, 'utf8'))[1];
+  assert.equal(fs.statSync(conf).mode & 0o777, 0o600);
+
+  await setup(s);
+  const d = await pair(s, 'Kitchen');
+  const [p, v] = [await phone(s, d), await viewer(s)];
+  v.send({ type: 'start', deviceId: d.deviceId, mode: 'video' });
+  const started = await p.next('start_video');
+  p.send({ type: 'offer', sdp: 'x', sessionId: started.sessionId, iceServers: 'ignored' });
+  const offer = await v.next('offer');
+  for (const [, relay] of [started.iceServers, offer.iceServers]) {
+    assert.equal(relay.urls[0], 'turn:turn.example.com:3479?transport=udp');
+    assert.ok(Number(relay.username.split(':')[0]) > Date.now() / 1000 + 3600);
+    assert.equal(relay.credential, crypto.createHmac('sha1', secret).update(relay.username).digest('base64'));
+  }
+
+  createIceServers({ dataDir, host: 'turn.example.com', log: () => {} });
+  assert.ok(fs.readFileSync(conf, 'utf8').includes(secret));
+});
+
+test('without a valid TURN_HOST there is no relay', () => {
+  const log = () => {};
+  assert.equal(createIceServers({ log })().length, 1);
+  assert.equal(createIceServers({ host: 'https://x.example', secret: 's', log })().length, 1);
+  assert.equal(createIceServers({ host: 'x.example', secret: 's', log })().length, 2);
 });
 
 test('server addresses are normalized', () => {
