@@ -31,7 +31,7 @@ docker logs pocketsentry-server
 
 **2. Create your account.** Open `http://localhost:8080`, or use the server's IP address from another computer. Enter the setup code from the log and choose a username and password.
 
-**3. Install the app.** On the phone, download `PocketSentry-debug.apk` from [Releases](https://github.com/mstras/PocketSentry/releases) and open it.
+**3. Install the app.** On the phone, download `PocketSentry.apk` from [Releases](https://github.com/mstras/PocketSentry/releases) and open it.
 
 **4. Pair the phone.** In the dashboard, choose **Add device** and check the server address. In the app, tap **Scan QR code**, or type the address and code. Each code works once and expires after 5 minutes.
 
@@ -88,7 +88,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Install the new APK on each phone. If Android refuses the update, uninstall the old app first, then pair the phone again.
+Install the new APK on each phone. If Android refuses the update, the installed copy was signed with a different key: uninstall it, install the new one, and pair the phone again.
 
 **From 0.1:** use the new `docker-compose.yml`, which adds the `./data` folder. `AUTH_TOKEN` is no longer used. Update the server and app together, create your account, then pair each phone.
 
@@ -141,6 +141,26 @@ npm start
 It also reads `PORT`, `DATA_DIR` and `TRUST_PROXY`. `TRUST_PROXY` lists the proxies whose forwarded headers are believed, which by default is any private address.
 
 To build the app, open `android/` in Android Studio, or run `gradle assembleDebug` there with Gradle 8.10 and JDK 17. `gradle testDebugUnitTest` tests its screens and saves pictures of them in `app/build/screens`.
+
+### Signing key
+
+Android only installs an update signed with the same key as the installed app. Create the key once:
+
+```bash
+docker run --rm -it -v "$PWD:/key" -w /key eclipse-temurin:17 \
+  keytool -genkeypair -keystore pocketsentry.jks -alias pocketsentry \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=PocketSentry"
+sudo base64 -w0 pocketsentry.jks
+```
+
+Then add two repository secrets on GitHub, under **Settings > Secrets and variables > Actions**:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | The long line that `base64` printed |
+| `ANDROID_KEYSTORE_PASSWORD` | The password you chose |
+
+Back up `pocketsentry.jks` and its password somewhere safe, and never commit them. If you lose either one, every phone has to be uninstalled and paired again. Without these secrets, builds from `main` use a temporary key, and numbered releases stop with an error.
 
 ## License
 

@@ -18,6 +18,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="PocketSentry"
         android:name=".PocketSentryApp"
         android:supportsRtl="true"
