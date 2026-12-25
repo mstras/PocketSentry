@@ -12,6 +12,7 @@ Turn spare Android phones into cameras and microphones you can check from any br
 ## Features
 
 - **Several phones at once**, each with its own video, audio-only and stop controls
+- **Front or rear camera**, switched from the dashboard while you watch
 - **QR code pairing.** Every phone gets its own key, which you can revoke from the dashboard
 - **Password-protected dashboard** with one admin account
 - **Recording** in the browser, saved to your computer as `.webm`
@@ -50,6 +51,7 @@ Phones you are watching appear under **Live now**. The rest are listed below.
 | **Watch** | Streams video and sound |
 | **Listen** | Streams sound only |
 | **Audio only** / **Turn video on** | Switches a live stream between the two |
+| **Use front camera** / **Use rear camera** | Switches the phone's camera during a video stream. Each phone starts with the one you used last |
 | **Record** | Records the stream in your browser, and downloads it when you stop |
 | **Stop** | Turns off the phone's camera and microphone. Closing the dashboard does too |
 | **…** | Renames or removes a phone |

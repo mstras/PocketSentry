@@ -118,7 +118,12 @@ class MonitorService : Service(), SignalingClient.Listener {
     private fun startStream(message: JSONObject, includeVideo: Boolean) {
         val id = message.optString("sessionId")
         sessionId = id
-        webRtcClient?.startStream(includeVideo, id, message.optJSONArray("iceServers"))
+        webRtcClient?.startStream(
+            includeVideo = includeVideo,
+            sessionId = id,
+            iceServers = message.optJSONArray("iceServers"),
+            front = message.optString("camera") == "front"
+        )
     }
 
     private fun handleMessage(message: JSONObject) {
@@ -136,6 +141,9 @@ class MonitorService : Service(), SignalingClient.Listener {
             "stop" -> {
                 stopStream()
                 setState(MonitorState.READY, "Ready. Camera and microphone are off.")
+            }
+            "camera" -> sessionId?.let {
+                webRtcClient?.switchCamera(front = message.optString("camera") == "front", sessionId = it)
             }
             "answer" -> {
                 val sdp = message.optString("sdp")
