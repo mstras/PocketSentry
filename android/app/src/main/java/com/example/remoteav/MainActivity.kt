@@ -3,6 +3,7 @@ package com.example.remoteav
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,28 +11,31 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import com.google.android.material.textfield.TextInputEditText
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var serverUrlInput: TextInputEditText
-    private lateinit var codeInput: TextInputEditText
-    private lateinit var pairedText: TextView
-    private lateinit var statusText: TextView
+    private lateinit var serverUrlInput: EditText
+    private lateinit var codeInput: EditText
+    private lateinit var messageText: TextView
     private lateinit var pairingStore: PairingStore
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents ?: return@registerForActivityResult
         val scanned = PairingApi.parseQr(contents)
         if (scanned == null) {
-            statusText.text = "That isn't a PocketSentry pairing code."
+            showMessage("That isn't a PocketSentry pairing code.")
         } else {
             serverUrlInput.setText(scanned.first)
             codeInput.setText(scanned.second)
@@ -46,7 +50,7 @@ class MainActivity : AppCompatActivity() {
         if (allGranted) {
             startMonitorService()
         } else {
-            statusText.text = "Camera, Microphone, and Notification permissions are required."
+            showMessage("Allow the camera, microphone and notifications to start monitoring.")
         }
     }
 
@@ -56,8 +60,9 @@ class MainActivity : AppCompatActivity() {
 
         serverUrlInput = findViewById(R.id.serverUrlInput)
         codeInput = findViewById(R.id.codeInput)
-        pairedText = findViewById(R.id.pairedText)
-        statusText = findViewById(R.id.statusText)
+        messageText = findViewById(R.id.messageText)
+        fitSystemBars()
+        setUpThemeChoice()
 
         pairingStore = PairingStore(this)
 
@@ -83,16 +88,16 @@ class MainActivity : AppCompatActivity() {
             stopMonitorService()
             pairingStore.clear()
             showPairingState()
-            statusText.text = "Unpaired. Remove this phone from the dashboard too."
+            showMessage("Unpaired. Remove this phone from the dashboard too.")
         }
 
-        findViewById<Button>(R.id.startServiceBtn).setOnClickListener {
+        findViewById<Button>(R.id.monitorBtn).setOnClickListener {
             ensurePermissionsAndStart()
         }
 
-        findViewById<Button>(R.id.stopServiceBtn).setOnClickListener {
+        findViewById<Button>(R.id.stopBtn).setOnClickListener {
+            showMessage(null)
             stopMonitorService()
-            statusText.text = "Service stopped."
         }
 
         findViewById<Button>(R.id.batteryOptBtn).setOnClickListener {
@@ -100,30 +105,101 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        // The phone may have been removed from the dashboard while this screen was closed.
+    override fun onStart() {
+        super.onStart()
+        // Also catches a phone that was removed from the dashboard while this screen was closed.
+        MonitorState.listener = { showPairingState() }
         showPairingState()
     }
 
-    private fun showPairingState() {
-        val pairing = pairingStore.load()
-        findViewById<View>(R.id.pairGroup).visibility = if (pairing == null) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.pairedGroup).visibility = if (pairing == null) View.GONE else View.VISIBLE
-        if (pairing != null) pairedText.text = "Paired as ${pairing.name}\n${pairing.serverUrl}"
+    override fun onStop() {
+        MonitorState.listener = null
+        super.onStop()
+    }
+
+    /** Android 15 draws apps behind the status bar, navigation bar and keyboard. */
+    private fun fitSystemBars() {
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    private fun setUpThemeChoice() {
+        val group = findViewById<RadioGroup>(R.id.themeGroup)
+        group.check(ThemeChoice.load(this).buttonId)
+        group.setOnCheckedChangeListener { _, id ->
+            val choice = ThemeChoice.entries.first { it.buttonId == id }
+            // Android fires this again while it restores the screen in the new theme.
+            if (choice != ThemeChoice.load(this)) choice.saveAndApply(this)
+        }
+    }
+
+    private fun showMessage(text: String?) {
+        messageText.text = text
+        messageText.visibility = if (text == null) View.GONE else View.VISIBLE
+    }
+
+    private fun showPairingState() = render(pairingStore.load(), MonitorState.current)
+
+    internal fun render(pairing: Pairing?, state: MonitorState) {
+        fun show(id: Int, visible: Boolean) {
+            findViewById<View>(id).visibility = if (visible) View.VISIBLE else View.GONE
+        }
+        show(R.id.pairGroup, pairing == null)
+        show(R.id.pairedGroup, pairing != null)
+        show(R.id.pairedActions, pairing != null)
+        if (pairing == null) return
+
+        show(R.id.monitorBtn, state == MonitorState.OFF)
+        show(R.id.stopBtn, state != MonitorState.OFF)
+
+        val name = pairing.name
+        val (title, detail) = when (state) {
+            MonitorState.OFF -> "Off" to "$name can't be watched until you start monitoring."
+            MonitorState.CONNECTING -> "Connecting" to "Reaching ${pairing.serverUrl}"
+            MonitorState.READY -> "Ready" to
+                "$name is online. The camera and microphone are off until you start a stream."
+            MonitorState.RECONNECTING -> "Reconnecting" to
+                "Can't reach ${pairing.serverUrl}. Trying again every few seconds."
+            MonitorState.STREAMING_VIDEO -> "Streaming video" to
+                "Someone signed in to your dashboard is watching $name now."
+            MonitorState.STREAMING_AUDIO -> "Streaming audio" to
+                "Someone signed in to your dashboard is listening to $name now."
+        }
+
+        // Solid amber while streaming, so anyone near the phone can tell.
+        val textColor = getColor(if (state.isStreaming) R.color.on_amber else R.color.ink)
+        findViewById<View>(R.id.statusCard).backgroundTintList =
+            if (state.isStreaming) ColorStateList.valueOf(getColor(R.color.amber)) else null
+        findViewById<ImageView>(R.id.statusMark)
+            .setImageResource(if (state.isStreaming) R.drawable.mark_on_amber else R.drawable.mark)
+        findViewById<TextView>(R.id.statusTitle).apply {
+            text = title
+            setTextColor(textColor)
+        }
+        findViewById<TextView>(R.id.statusDetail).apply {
+            text = detail
+            setTextColor(textColor)
+        }
     }
 
     private fun pair() {
         val serverUrl = PairingApi.cleanServerUrl(serverUrlInput.text?.toString().orEmpty())
         val code = codeInput.text?.toString()?.trim().orEmpty()
         if (serverUrl == null || code.isEmpty()) {
-            statusText.text = "Enter the server address and pairing code from the dashboard."
+            showMessage("Enter the server address and pairing code from the dashboard.")
             return
         }
 
         val pairBtn = findViewById<Button>(R.id.pairBtn)
         pairBtn.isEnabled = false
-        statusText.text = "Pairing..."
+        showMessage("Pairing...")
         thread {
             val result = runCatching {
                 PairingApi.pair(serverUrl, code, "${Build.MANUFACTURER} ${Build.MODEL}")
@@ -134,9 +210,9 @@ class MainActivity : AppCompatActivity() {
                 result.onSuccess {
                     codeInput.setText("")
                     showPairingState()
-                    statusText.text = "Paired. Start the monitor service when you're ready."
+                    showMessage(null)
                 }.onFailure {
-                    statusText.text = it.message ?: "Pairing failed."
+                    showMessage(it.message ?: "Pairing failed.")
                 }
             }
         }
@@ -152,7 +228,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestBatteryOptimizationExemption() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         if (pm.isIgnoringBatteryOptimizations(packageName)) {
-            statusText.text = "Battery optimization is already disabled for PocketSentry."
+            showMessage("PocketSentry is already allowed to run in the background.")
             return
         }
         try {
@@ -191,7 +267,7 @@ class MainActivity : AppCompatActivity() {
             .apply()
 
         ContextCompat.startForegroundService(this, Intent(this, MonitorService::class.java))
-        statusText.text = "Remote monitor service started. Check notification."
+        showMessage(null)
     }
 
     companion object {

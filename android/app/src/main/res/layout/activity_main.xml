@@ -1,123 +1,235 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:gravity="center_vertical">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="PocketSentry"
-        android:textSize="24sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp" />
+    android:clipToPadding="false"
+    android:fillViewport="true">
 
     <LinearLayout
-        android:id="@+id/pairGroup"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <Button
-            android:id="@+id/scanBtn"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Scan QR code" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="8dp"
-            android:text="Or enter the details from Add device in your dashboard:"
-            android:textSize="14sp" />
-
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Server address (e.g. https://example.com)"
-            android:layout_marginBottom="12dp">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/serverUrlInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="textUri" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Pairing code"
-            android:layout_marginBottom="12dp">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/codeInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="textCapCharacters|textNoSuggestions" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <Button
-            android:id="@+id/pairBtn"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Pair" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/pairedGroup"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:visibility="gone">
+        android:padding="24dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/mark" />
+
+            <TextView
+                style="@style/Text.Title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:text="PocketSentry"
+                android:textSize="21sp" />
+        </LinearLayout>
+
+        <!-- Not paired yet -->
+        <LinearLayout
+            android:id="@+id/pairGroup"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingTop="24dp">
+
+            <TextView
+                style="@style/Text.Title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Pair this phone" />
+
+            <TextView
+                style="@style/Text.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="In your dashboard, choose Add device. Then scan the code it shows." />
+
+            <Button
+                android:id="@+id/scanBtn"
+                style="@style/Button.Primary"
+                android:layout_marginTop="24dp"
+                android:text="Scan QR code" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginVertical="24dp"
+                android:background="@color/line" />
+
+            <TextView
+                style="@style/Text.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Or enter the details by hand" />
+
+            <TextView
+                style="@style/Text.Label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:labelFor="@+id/serverUrlInput"
+                android:text="Server address" />
+
+            <EditText
+                android:id="@id/serverUrlInput"
+                style="@style/Field"
+                android:hint="https://sentry.example.com"
+                android:inputType="textUri" />
+
+            <TextView
+                style="@style/Text.Label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:labelFor="@+id/codeInput"
+                android:text="Pairing code" />
+
+            <EditText
+                android:id="@id/codeInput"
+                style="@style/Field"
+                android:hint="XXXX-XXXX"
+                android:inputType="textCapCharacters|textNoSuggestions" />
+
+            <Button
+                android:id="@+id/pairBtn"
+                style="@style/Button.Secondary"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:text="Pair" />
+        </LinearLayout>
+
+        <!-- Paired -->
+        <LinearLayout
+            android:id="@+id/pairedGroup"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingTop="24dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/statusCard"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:background="@drawable/card"
+                android:minHeight="300dp"
+                android:orientation="vertical"
+                android:padding="28dp">
+
+                <ImageView
+                    android:id="@+id/statusMark"
+                    android:layout_width="120dp"
+                    android:layout_height="120dp"
+                    android:layout_marginStart="-15dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/mark" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/statusTitle"
+                    style="@style/Text.Title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="34sp" />
+
+                <TextView
+                    android:id="@+id/statusDetail"
+                    style="@style/Text.Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textColor="@color/ink" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/monitorBtn"
+                style="@style/Button.Primary"
+                android:layout_marginTop="24dp"
+                android:text="Start monitoring" />
+
+            <Button
+                android:id="@+id/stopBtn"
+                style="@style/Button.Secondary"
+                android:layout_marginTop="24dp"
+                android:text="Turn off monitoring"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/pairedText"
+            android:id="@+id/messageText"
+            style="@style/Text.Body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:textSize="16sp" />
+            android:layout_marginTop="16dp"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/ink"
+            android:visibility="gone" />
 
-        <Button
-            android:id="@+id/startServiceBtn"
+        <RadioGroup
+            android:id="@+id/themeGroup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Start Remote Monitor Service"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginTop="24dp"
+            android:background="@drawable/segment_track"
+            android:contentDescription="Theme"
+            android:orientation="horizontal"
+            android:padding="3dp">
 
-        <Button
-            android:id="@+id/stopServiceBtn"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Stop Remote Monitor Service"
-            android:layout_marginBottom="12dp" />
+            <RadioButton
+                android:id="@+id/themeLight"
+                style="@style/ThemeChoice"
+                android:text="Light" />
 
-        <Button
-            android:id="@+id/batteryOptBtn"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Disable Battery Optimization" />
+            <RadioButton
+                android:id="@+id/themeDark"
+                style="@style/ThemeChoice"
+                android:text="Dark" />
 
-        <Button
-            android:id="@+id/unpairBtn"
-            style="@style/Widget.Material3.Button.TextButton"
+            <RadioButton
+                android:id="@+id/themeSystem"
+                style="@style/ThemeChoice"
+                android:text="System" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:id="@+id/pairedActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Unpair this phone" />
+            android:layout_marginTop="8dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/batteryOptBtn"
+                style="@style/Button.Quiet"
+                android:text="Battery settings" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/unpairBtn"
+                style="@style/Button.Quiet"
+                android:text="Unpair" />
+        </LinearLayout>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/statusText"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:text=""
-        android:textSize="14sp" />
-
-</LinearLayout>
+</ScrollView>

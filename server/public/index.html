@@ -3,103 +3,179 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f3f5f4" />
   <title>PocketSentry</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <svg class="hidden" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 64 64">
+      <path fill="var(--lens)" fill-rule="evenodd" d="M16 21a16 16 0 0 1 32 0zM32 8.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9z" />
+      <path fill="var(--ink)" d="M8 26h48v16c0 5-2 8-6 10L32 61 14 52c-4-2-6-5-6-10z" />
+    </symbol>
+  </svg>
+
   <main id="authView" class="auth hidden">
-    <h1>PocketSentry</h1>
-    <form id="authForm" class="card stack">
-      <h2 id="authTitle">Sign in</h2>
-      <p id="authHint" class="status hidden">
-        Create your admin account. The setup code is in the server log
-        (<code>docker logs pocketsentry-server</code>).
-      </p>
+    <div class="brand large"><svg aria-hidden="true"><use href="#mark" /></svg>PocketSentry</div>
+    <form id="authForm" class="panel stack">
+      <div>
+        <h1 id="authTitle">Sign in</h1>
+        <p id="authHint" class="soft hidden">Find the setup code in the server log. This confirms the server is yours.</p>
+      </div>
       <label id="setupCodeField" class="hidden">Setup code
-        <input id="setupCode" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+        <input id="setupCode" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" />
       </label>
       <label>Username
         <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required />
       </label>
-      <label>Password
-        <input id="password" type="password" autocomplete="current-password" required />
-      </label>
-      <button id="authBtn" class="btn primary">Sign in</button>
+      <div>
+        <label>Password
+          <input id="password" type="password" autocomplete="current-password" required />
+        </label>
+        <p id="passwordHint" class="soft small hidden">At least 10 characters</p>
+      </div>
       <p id="authError" class="error" role="alert"></p>
+      <button id="authBtn" class="btn primary tall">Sign in</button>
     </form>
   </main>
 
   <main id="appView" class="container hidden">
     <header>
-      <h1>PocketSentry</h1>
-      <div class="row">
-        <span id="wsBadge" class="badge offline">Connecting…</span>
-        <button id="addBtn" class="btn primary">Add device</button>
+      <h1 class="brand"><svg aria-hidden="true"><use href="#mark" /></svg>PocketSentry</h1>
+      <div class="actions">
+        <div class="segmented" role="group" aria-label="Color theme">
+          <button type="button" data-theme-choice="light">Light</button>
+          <button type="button" data-theme-choice="dark">Dark</button>
+          <button type="button" data-theme-choice="system">System</button>
+        </div>
         <button id="logoutBtn" class="btn outline">Sign out</button>
+        <button id="addBtn" class="btn primary grow">Add device</button>
       </div>
     </header>
-    <section id="empty" class="card empty hidden">
-      <h2>No devices yet</h2>
-      <p class="status">Install PocketSentry on an Android phone, then choose Add device to pair it.</p>
+
+    <p id="offline" class="notice hidden" role="status">Lost the connection to the server. Reconnecting…</p>
+
+    <section id="liveSection" class="hidden">
+      <h2>Live now</h2>
+      <div id="live" class="tiles"></div>
     </section>
-    <section id="devices" class="devices"></section>
+
+    <section id="restSection" class="hidden">
+      <h2 id="restTitle">Your devices</h2>
+      <div id="rest" class="rows"></div>
+    </section>
+
+    <section id="empty" class="panel empty hidden">
+      <h2>No devices yet</h2>
+      <p class="soft">Install PocketSentry on an Android phone, then choose Add device to pair it.</p>
+    </section>
   </main>
 
-  <dialog id="pairDialog" class="card" aria-labelledby="pairTitle">
-    <h2 id="pairTitle">Add device</h2>
+  <div id="menu" class="menu" popover>
+    <button type="button" id="menuRename">Rename</button>
+    <button type="button" id="menuRemove" class="danger">Remove</button>
+  </div>
+
+  <dialog id="pairDialog" aria-labelledby="pairTitle">
     <form id="pairForm" class="stack">
+      <h2>Add device</h2>
       <label>Device name
         <input id="pairName" maxlength="60" placeholder="Leave empty to use the phone's model" />
       </label>
       <label>Server address the phone will use
         <input id="pairUrl" type="url" required />
       </label>
-      <p id="pairWarning" class="status warn hidden">
+      <p id="pairWarning" class="warn hidden">
         A phone can't reach “localhost”. Enter this server's IP address or domain name.
       </p>
       <p id="pairError" class="error" role="alert"></p>
-      <div class="row end">
-        <button type="button" class="btn outline" data-close>Cancel</button>
+      <div class="buttons">
         <button class="btn primary">Create code</button>
+        <button type="button" class="btn" data-close>Cancel</button>
       </div>
     </form>
-    <div id="pairCodeView" class="stack hidden">
-      <p class="status">On the phone, open PocketSentry and tap Scan QR code.</p>
-      <img id="pairQr" alt="Pairing QR code" width="240" height="240" />
-      <p class="status">Or enter these by hand:</p>
-      <p id="pairServer" class="server"></p>
-      <p id="pairCode" class="code"></p>
-      <p id="pairTimer" class="status"></p>
-      <div class="row end">
-        <button type="button" id="pairAgain" class="btn outline">New code</button>
-        <button type="button" class="btn primary" data-close>Done</button>
+    <div id="pairCodeView" class="pairing hidden">
+      <img id="pairQr" alt="Pairing QR code" width="264" height="264" />
+      <div class="stack">
+        <div>
+          <h2 id="pairTitle">Pair a phone</h2>
+          <p class="soft">Open PocketSentry on the phone and tap Scan QR code.</p>
+        </div>
+        <div>
+          <p class="soft small">Or type this address and code</p>
+          <p id="pairServer" class="server"></p>
+          <p id="pairCode" class="code"></p>
+        </div>
+        <p id="pairTimer" class="soft"></p>
+        <div class="buttons">
+          <button type="button" class="btn primary" data-close>Done</button>
+          <button type="button" id="pairAgain" class="btn">New code</button>
+        </div>
       </div>
     </div>
   </dialog>
 
-  <template id="deviceTemplate">
-    <article class="card device">
-      <div class="device-head">
-        <div>
-          <h2 class="name"></h2>
-          <p class="seen status"></p>
-        </div>
-        <span class="badge"></span>
+  <dialog id="renameDialog" class="narrow">
+    <form id="renameForm" class="stack">
+      <h2>Rename device</h2>
+      <label>Device name
+        <input id="renameInput" maxlength="60" required />
+      </label>
+      <p id="renameError" class="error" role="alert"></p>
+      <div class="buttons">
+        <button class="btn primary">Save</button>
+        <button type="button" class="btn" data-close>Cancel</button>
       </div>
-      <div class="media hidden">
+    </form>
+  </dialog>
+
+  <dialog id="removeDialog" class="narrow">
+    <form id="removeForm" class="stack">
+      <div>
+        <h2 id="removeTitle">Remove device?</h2>
+        <p class="soft">It stops working right away, and has to be paired again to come back.</p>
+      </div>
+      <p id="removeError" class="error" role="alert"></p>
+      <div class="buttons">
+        <button class="btn primary">Remove</button>
+        <button type="button" class="btn" data-close autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="rowTemplate">
+    <div class="device-row">
+      <div class="info">
+        <h3 class="name"></h3>
+        <p class="status" role="status"></p>
+      </div>
+      <div class="buttons">
+        <button class="btn primary" data-action="watch">Watch</button>
+        <button class="btn" data-action="listen">Listen</button>
+        <button class="btn icon" data-action="more" aria-haspopup="menu">
+          <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.800" /><circle cx="10" cy="10" r="1.800" /><circle cx="16" cy="10" r="1.800" /></svg>
+        </button>
+      </div>
+    </div>
+  </template>
+
+  <template id="tileTemplate">
+    <article class="tile">
+      <div class="media">
         <video autoplay playsinline controls></video>
-        <div class="audio-placeholder hidden">Audio only</div>
+        <div class="levels hidden" aria-hidden="true"></div>
+        <div class="live-label" role="status"></div>
       </div>
-      <div class="controls">
-        <button class="btn primary" data-action="video">Video + audio</button>
-        <button class="btn secondary" data-action="audio">Audio only</button>
-        <button class="btn danger" data-action="stop">Stop</button>
-        <button class="btn outline" data-action="record">Record</button>
-      </div>
-      <p class="message status" role="status"></p>
-      <div class="row manage">
-        <button class="link" data-action="rename">Rename</button>
-        <button class="link" data-action="remove">Remove</button>
+      <div class="tile-foot">
+        <h3 class="name"></h3>
+        <div class="buttons">
+          <button class="btn" data-action="swap"></button>
+          <button class="btn" data-action="record">Record</button>
+          <button class="btn primary" data-action="stop">Stop</button>
+        </div>
       </div>
     </article>
   </template>

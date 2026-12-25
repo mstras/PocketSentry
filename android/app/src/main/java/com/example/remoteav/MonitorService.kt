@@ -3,6 +3,7 @@ package com.example.remoteav
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -74,6 +75,7 @@ class MonitorService : Service(), SignalingClient.Listener {
             return START_NOT_STICKY
         }
 
+        MonitorState.current = MonitorState.CONNECTING
         signalingClient?.disconnect()
         signalingClient = SignalingClient(pairing, this).also { it.connect() }
 
@@ -83,14 +85,14 @@ class MonitorService : Service(), SignalingClient.Listener {
     // Signaling callbacks arrive on network threads, so handle them one at a time on the main thread.
 
     override fun onConnected() {
-        mainHandler.post { updateNotification("Online — ready for remote commands") }
+        mainHandler.post { setState(MonitorState.READY, "Ready. Camera and microphone are off.") }
     }
 
     override fun onDisconnected(reason: String) {
         mainHandler.post {
             // Nobody can stop the stream while we're offline, so don't keep recording.
             stopStream()
-            updateNotification("Reconnecting ($reason)...")
+            setState(MonitorState.RECONNECTING, "Reconnecting ($reason)...")
         }
     }
 
@@ -124,16 +126,16 @@ class MonitorService : Service(), SignalingClient.Listener {
         if (!type.startsWith("start_") && message.optString("sessionId") != sessionId) return
         when (type) {
             "start_video" -> {
-                updateNotification("Streaming Video + Audio")
+                setState(MonitorState.STREAMING_VIDEO, "Streaming video and audio")
                 startStream(message, includeVideo = true)
             }
             "start_audio" -> {
-                updateNotification("Streaming Audio Only")
+                setState(MonitorState.STREAMING_AUDIO, "Streaming audio only")
                 startStream(message, includeVideo = false)
             }
             "stop" -> {
                 stopStream()
-                updateNotification("Online — stream stopped")
+                setState(MonitorState.READY, "Ready. Camera and microphone are off.")
             }
             "answer" -> {
                 val sdp = message.optString("sdp")
@@ -163,7 +165,8 @@ class MonitorService : Service(), SignalingClient.Listener {
         }
     }
 
-    private fun updateNotification(status: String) {
+    private fun setState(state: MonitorState, status: String) {
+        MonitorState.current = state
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIFICATION_ID, buildNotification(status))
     }
@@ -172,8 +175,13 @@ class MonitorService : Service(), SignalingClient.Listener {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("PocketSentry")
             .setContentText(status)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .build()
     }
 
@@ -190,6 +198,7 @@ class MonitorService : Service(), SignalingClient.Listener {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        MonitorState.current = MonitorState.OFF
         signalingClient?.disconnect()
         webRtcClient?.release()
         webRtcClient = null

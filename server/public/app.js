@@ -35,7 +35,7 @@ async function showAuth() {
   signedIn = false;
   clearTimeout(reconnectTimer);
   ws?.close();
-  if ($('pairDialog').open) $('pairDialog').close();
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   for (const card of cards.values()) card.remove();
   show($('appView'), false);
   show($('authView'), true);
@@ -45,10 +45,11 @@ async function showAuth() {
 
 function setSetupMode(on) {
   needsSetup = on;
-  $('authTitle').textContent = on ? 'Set up PocketSentry' : 'Sign in';
+  $('authTitle').textContent = on ? 'Create your account' : 'Sign in';
   $('authBtn').textContent = on ? 'Create account' : 'Sign in';
   show($('authHint'), on);
   show($('setupCodeField'), on);
+  show($('passwordHint'), on);
   $('setupCode').required = on;
   $('password').autocomplete = on ? 'new-password' : 'current-password';
   if (on) $('password').minLength = 10;
@@ -81,23 +82,18 @@ $('logoutBtn').addEventListener('click', async () => {
 
 // ---------- Live connection ----------
 
-function setServerBadge(online) {
-  $('wsBadge').textContent = online ? 'Connected' : 'Reconnecting…';
-  $('wsBadge').className = `badge ${online ? 'online' : 'offline'}`;
-}
-
 function connect() {
   clearTimeout(reconnectTimer);
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = new WebSocket(`${proto}//${location.host}/ws`);
   ws = socket;
-  socket.onopen = () => setServerBadge(true);
+  socket.onopen = () => show($('offline'), false);
   socket.onmessage = (event) => onMessage(JSON.parse(event.data));
   socket.onclose = () => {
     if (ws !== socket) return;
-    setServerBadge(false);
-    for (const card of cards.values()) card.endStream('Lost the connection to the server.');
+    for (const card of cards.values()) card.endStream();
     if (!signedIn) return;
+    show($('offline'), true);
     // The login may have ended, so check it before trying again.
     reconnectTimer = setTimeout(async () => {
       const status = await api('GET', '/api/status').catch(() => null);
@@ -134,79 +130,129 @@ function renderDevices(devices) {
     cards.get(device.id).update(device);
   }
   show($('empty'), devices.length === 0);
+  refreshSections();
+}
+
+function refreshSections() {
+  const all = [...cards.values()];
+  const live = all.filter((card) => card.tile).length;
+  show($('liveSection'), live > 0);
+  show($('restSection'), live < all.length);
+  $('restTitle').textContent = live ? 'Other devices' : 'Your devices';
 }
 
 // ---------- One phone ----------
 
+// Each phone has a row in the list. While this browser is watching it,
+// the row is hidden and a tile in "Live now" takes its place.
 class DeviceCard {
   constructor(id) {
     this.id = id;
     this.device = null;
+    this.tile = null;
     this.pc = null;
     this.recorder = null;
-    this.wantedMode = null;
-    this.el = $('deviceTemplate').content.firstElementChild.cloneNode(true);
-    this.q = (selector) => this.el.querySelector(selector);
-    this.button = (action) => this.q(`[data-action="${action}"]`);
-    this.video = this.q('video');
-    this.button('video').onclick = () => this.start('video');
-    this.button('audio').onclick = () => this.start('audio');
-    this.button('stop').onclick = () => {
-      send({ type: 'stop', deviceId: this.id });
-      this.endStream('Stopped.');
-    };
-    this.button('record').onclick = () => this.toggleRecording();
-    this.button('rename').onclick = () => this.rename();
-    this.button('remove').onclick = () => this.unpair();
-    $('devices').append(this.el);
+    this.mode = null;
+    this.note = ''; // why the last stream ended
+    this.row = $('rowTemplate').content.firstElementChild.cloneNode(true);
+    this.rowButton('watch').onclick = () => this.start('video');
+    this.rowButton('listen').onclick = () => this.start('audio');
+    const more = this.rowButton('more');
+    more.popoverTargetElement = $('menu');
+    more.addEventListener('click', () => { menuFor = { card: this, button: more }; });
+    $('rest').append(this.row);
   }
 
-  message(text) {
-    this.q('.message').textContent = text;
+  rowButton(action) {
+    return this.row.querySelector(`[data-action="${action}"]`);
+  }
+
+  tileButton(action) {
+    return this.tile.querySelector(`[data-action="${action}"]`);
+  }
+
+  get video() {
+    return this.tile?.querySelector('video');
   }
 
   update(device) {
     this.device = device;
-    const { online, stream } = device;
-    this.q('.name').textContent = device.name;
-    const badge = this.q('.badge');
-    badge.textContent = !online ? 'Offline' : stream ? (stream.mode === 'audio' ? 'Audio live' : 'Video live') : 'Online';
-    badge.className = `badge ${!online ? 'offline' : stream ? 'live' : 'online'}`;
-    this.q('.seen').textContent = online
-      ? (stream && !stream.mine ? 'Being watched in another browser' : '')
-      : device.lastSeen
-        ? `Last seen ${new Date(device.lastSeen).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
-        : 'Never connected';
-    this.refresh();
+    this.row.querySelector('.name').textContent = device.name;
+    this.rowButton('more').setAttribute('aria-label', `More options for ${device.name}`);
+    show(this.rowButton('watch'), device.online);
+    show(this.rowButton('listen'), device.online);
+    if (this.tile) this.tile.querySelector('.name').textContent = device.name;
+    if (!this.busy) this.refreshStatus();
   }
 
-  refresh() {
-    const { online, stream } = this.device;
-    this.button('video').disabled = !online;
-    this.button('audio').disabled = !online;
-    show(this.button('stop'), Boolean(stream?.mine));
-    show(this.button('record'), Boolean(this.video.srcObject));
-    show(this.q('.media'), Boolean(this.pc));
+  refreshStatus() {
+    const { online, lastSeen, stream } = this.device;
+    let text = 'Ready';
+    if (!online) {
+      text = lastSeen
+        ? `Offline. Last seen ${new Date(lastSeen).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`
+        : 'Offline. Never connected';
+    } else if (stream && !stream.mine) {
+      text = 'Being watched in another browser';
+    }
+    // Being offline or watched elsewhere already explains why a stream ended.
+    if (text !== 'Ready') this.note = '';
+    const status = this.row.querySelector('.status');
+    status.textContent = this.note ? this.note : text;
+    status.classList.toggle('ready', !this.note && text === 'Ready');
+  }
+
+  openTile() {
+    if (this.tile) return;
+    this.tile = $('tileTemplate').content.firstElementChild.cloneNode(true);
+    this.tile.querySelector('.name').textContent = this.device.name;
+    this.tileButton('swap').onclick = () => this.start(this.mode === 'audio' ? 'video' : 'audio');
+    this.tileButton('record').onclick = () => this.toggleRecording();
+    this.tileButton('stop').onclick = () => {
+      send({ type: 'stop', deviceId: this.id });
+      this.endStream();
+    };
+    $('live').append(this.tile);
+    show(this.row, false);
+    refreshSections();
+  }
+
+  // The red dot shows only once the stream is really playing.
+  label(text, live = false) {
+    const label = this.tile.querySelector('.live-label');
+    label.textContent = text;
+    label.classList.toggle('on', live);
   }
 
   start(mode, takeOver = false) {
-    this.wantedMode = mode;
-    this.endStream(mode === 'audio' ? 'Starting audio…' : 'Starting video…');
+    this.closePeer();
+    this.mode = mode;
+    this.note = '';
+    this.busy = false;
+    this.openTile();
+    this.label('Connecting…');
+    this.tileButton('swap').textContent = mode === 'audio' ? 'Turn video on' : 'Audio only';
+    this.tileButton('record').disabled = true;
     send({ type: 'start', deviceId: this.id, mode, takeOver });
   }
 
   onBusy() {
-    const box = this.q('.message');
-    box.textContent = 'Another browser is watching this device. ';
+    const { mode } = this;
+    this.endStream();
+    this.busy = true;
+    const status = this.row.querySelector('.status');
+    status.classList.remove('ready');
+    status.textContent = 'Another browser is watching this device. ';
     const button = document.createElement('button');
     button.className = 'link';
     button.textContent = 'Take over';
-    button.onclick = () => this.start(this.wantedMode, true);
-    box.append(button);
+    button.onclick = () => this.start(mode, true);
+    status.append(button);
   }
 
   async onOffer({ sdp, sessionId }) {
-    this.endStream('Connecting…');
+    if (!this.tile) return;
+    this.closePeer();
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     this.pc = pc;
     this.sessionId = sessionId;
@@ -222,31 +268,30 @@ class DeviceCard {
       });
     };
     pc.ontrack = ({ streams: [stream] }) => {
-      if (!stream || this.pc !== pc) return;
+      if (!stream || this.pc !== pc || this.video.srcObject === stream) return;
       this.video.srcObject = stream;
-      show(this.q('.audio-placeholder'), stream.getVideoTracks().length === 0);
-      this.refresh();
+      if (this.mode === 'audio') this.showLevels(stream);
     };
     pc.onconnectionstatechange = () => {
       if (this.pc !== pc) return;
-      if (pc.connectionState === 'connected') this.message('');
-      else if (pc.connectionState === 'disconnected') this.message('Connection is weak. Trying to recover…');
-      else if (pc.connectionState === 'failed') {
-        send({ type: 'stop', deviceId: this.id });
-        this.endStream('Could not connect to the phone. Its network may be blocking direct streams.');
+      if (pc.connectionState === 'connected') {
+        this.label(this.mode === 'audio' ? 'Live, audio only' : 'Live', true);
+        this.tileButton('record').disabled = false;
+      } else if (pc.connectionState === 'disconnected') {
+        this.label('Weak connection. Trying to recover…');
+      } else if (pc.connectionState === 'failed') {
+        this.fail('Could not connect to the phone. Its network may be blocking direct streams.');
       }
     };
 
     try {
-      this.refresh();
       await pc.setRemoteDescription({ type: 'offer', sdp });
       await pc.setLocalDescription(await pc.createAnswer());
       signal({ type: 'answer', sdp: pc.localDescription.sdp });
     } catch (err) {
       if (this.pc !== pc) return;
       console.error(err);
-      send({ type: 'stop', deviceId: this.id });
-      this.endStream('Could not start the stream.');
+      this.fail('Could not start the stream.');
     }
   }
 
@@ -255,20 +300,63 @@ class DeviceCard {
     this.pc.addIceCandidate({ candidate, sdpMid, sdpMLineIndex }).catch((err) => console.warn(err));
   }
 
-  endStream(reason) {
+  // Draws the real sound level, so you can tell a quiet room from a dead stream.
+  showLevels(stream) {
+    const box = this.tile.querySelector('.levels');
+    const bars = Array.from({ length: 28 }, () => document.createElement('span'));
+    box.replaceChildren(...bars);
+    show(box, true);
+    const audio = new AudioContext();
+    const analyser = audio.createAnalyser();
+    analyser.fftSize = 128;
+    audio.createMediaStreamSource(stream).connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setInterval(() => {
+      analyser.getByteFrequencyData(data);
+      const middle = (bars.length - 1) / 2;
+      bars.forEach((bar, i) => {
+        // Low sounds in the middle, higher ones towards both ends.
+        const level = data[Math.floor(Math.abs(i - middle) * 2)] / 255;
+        bar.style.height = `${5 + level * 65}%`;
+      });
+    }, calm ? 1000 : 60);
+    this.stopLevels = () => {
+      clearInterval(timer);
+      audio.close();
+      show(box, false);
+      this.stopLevels = null;
+    };
+  }
+
+  fail(reason) {
+    send({ type: 'stop', deviceId: this.id });
+    this.endStream(reason);
+  }
+
+  closePeer() {
     if (this.recorder) this.toggleRecording();
-    const pc = this.pc;
+    this.stopLevels?.();
+    const { pc } = this;
     this.pc = null;
     pc?.close();
-    // Don't replace a useful message with a generic one when nothing was playing.
-    if (reason !== undefined) this.message(reason);
-    this.video.srcObject = null;
-    show(this.q('.audio-placeholder'), false);
-    if (this.device) this.refresh();
+    if (this.tile) this.video.srcObject = null;
+  }
+
+  endStream(reason = '') {
+    this.closePeer();
+    this.busy = false;
+    // Without a tile, keep an earlier reason instead of blanking it.
+    if (this.tile || reason) this.note = reason;
+    this.tile?.remove();
+    this.tile = null;
+    show(this.row, true);
+    this.refreshStatus();
+    refreshSections();
   }
 
   toggleRecording() {
-    const button = this.button('record');
+    const button = this.tileButton('record');
     if (this.recorder) {
       if (this.recorder.state !== 'inactive') this.recorder.stop();
       this.recorder = null;
@@ -295,23 +383,75 @@ class DeviceCard {
     button.classList.add('recording');
   }
 
-  async rename() {
-    const name = prompt('Device name', this.device.name);
-    if (!name?.trim()) return;
-    await api('PATCH', `/api/devices/${this.id}`, { name }).catch((err) => this.message(err.message));
-  }
-
-  async unpair() {
-    if (!confirm(`Remove “${this.device.name}”? It will need to be paired again to reconnect.`)) return;
-    await api('DELETE', `/api/devices/${this.id}`).catch((err) => this.message(err.message));
-  }
-
   remove() {
-    this.endStream();
-    this.el.remove();
+    this.closePeer();
+    this.tile?.remove();
+    this.tile = null;
+    this.row.remove();
     cards.delete(this.id);
   }
 }
+
+// ---------- Rename and remove ----------
+
+let menuFor = null; // { card, button } of the open "…" menu
+
+$('menu').addEventListener('toggle', (event) => {
+  if (event.newState !== 'open') return;
+  const at = menuFor.button.getBoundingClientRect();
+  const { offsetWidth, offsetHeight } = $('menu');
+  const below = at.bottom + 4;
+  const top = below + offsetHeight > innerHeight ? at.top - offsetHeight - 4 : below;
+  $('menu').style.top = `${top}px`;
+  $('menu').style.left = `${Math.max(8, at.right - offsetWidth)}px`;
+  $('menuRename').focus({ focusVisible: false });
+});
+addEventListener('scroll', () => $('menu').hidePopover(), { passive: true });
+
+$('menuRename').addEventListener('click', () => {
+  $('menu').hidePopover();
+  $('renameError').textContent = '';
+  $('renameInput').value = menuFor.card.device.name;
+  $('renameDialog').showModal();
+  $('renameInput').select();
+});
+
+$('menuRemove').addEventListener('click', () => {
+  $('menu').hidePopover();
+  $('removeError').textContent = '';
+  $('removeTitle').textContent = `Remove ${menuFor.card.device.name}?`;
+  $('removeDialog').showModal();
+});
+
+function onDialogSubmit(kind, action) {
+  $(`${kind}Form`).addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await action(`/api/devices/${menuFor.card.id}`);
+      $(`${kind}Dialog`).close();
+    } catch (err) {
+      $(`${kind}Error`).textContent = err.message;
+    }
+  });
+}
+onDialogSubmit('rename', (url) => api('PATCH', url, { name: $('renameInput').value }));
+onDialogSubmit('remove', (url) => api('DELETE', url));
+
+// ---------- Theme ----------
+
+const themeButtons = document.querySelectorAll('[data-theme-choice]');
+function refreshThemeButtons() {
+  for (const button of themeButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.themeChoice === theme.choice));
+  }
+}
+for (const button of themeButtons) {
+  button.addEventListener('click', () => {
+    theme.set(button.dataset.themeChoice);
+    refreshThemeButtons();
+  });
+}
+refreshThemeButtons();
 
 // ---------- Pairing ----------
 
@@ -339,7 +479,7 @@ $('pairUrl').addEventListener('input', checkPairUrl);
 $('pairAgain').addEventListener('click', showPairForm);
 $('pairDialog').addEventListener('close', () => clearInterval(pairTimer));
 for (const button of document.querySelectorAll('[data-close]')) {
-  button.addEventListener('click', () => $('pairDialog').close());
+  button.addEventListener('click', () => button.closest('dialog').close());
 }
 
 $('pairForm').addEventListener('submit', async (event) => {
@@ -351,6 +491,7 @@ $('pairForm').addEventListener('submit', async (event) => {
       serverUrl: $('pairUrl').value,
     });
     $('pairQr').src = pairing.qr;
+    $('pairTitle').textContent = $('pairName').value.trim() ? `Pair ${$('pairName').value.trim()}` : 'Pair a phone';
     $('pairServer').textContent = pairing.serverUrl;
     $('pairCode').textContent = pairing.code;
     show($('pairForm'), false);

@@ -1,8 +1,13 @@
+<img src="assets/logo.svg" width="72" alt="" />
+
 # PocketSentry
 
 A self-hosted WebSocket signaling server, web dashboard, and Kotlin Android app for remotely toggling live **Video + Audio** or **Audio Only** streaming over WebRTC, with local browser recording support.
 
-![PocketSentry UI Render](assets/pocketsentry-render.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png" />
+  <img src="assets/dashboard-light.png" alt="PocketSentry dashboard with one phone streaming video, one streaming audio, and two more in the list" />
+</picture>
 
 ## Architecture
 
@@ -17,7 +22,7 @@ flowchart LR
 
 - `server/` — Node.js Express + WebSocket signaling server and web dashboard (`public/`).
 - `android/` — Kotlin Android app with a foreground service (`MonitorService`), WebSocket signaling (`SignalingClient`), and WebRTC streaming (`WebRtcClient`).
-- `assets/` — UI render previews.
+- `assets/` — Logo and screenshots.
 
 ---
 
@@ -78,8 +83,8 @@ This gives you a new setup code. Paired devices are kept.
 
 1. In the dashboard, choose **Add device**, check the server address, and create a code.
 2. In the app, tap **Scan QR code**, or type the address and code. Codes work once and expire after 5 minutes.
-3. Tap **Start Remote Monitor Service** and grant Camera, Microphone and Notification permissions.
-4. *(Optional)* Tap **Disable Battery Optimization** if the phone will sit idle for long periods.
+3. Tap **Start monitoring** and allow Camera, Microphone and Notifications.
+4. *(Optional)* Tap **Battery settings** if the phone will sit idle for long periods.
 
 Each phone gets its own key, so removing one from the dashboard doesn't affect the others.
 
@@ -87,12 +92,13 @@ Each phone gets its own key, so removing one from the dashboard doesn't affect t
 
 ## 4. Using the Web Dashboard
 
-Each phone has its own card:
+Phones you are watching appear under **Live now**. The rest are listed below.
 
-- **Video + audio** or **Audio only** starts a live stream. You can watch several phones at once.
+- **Watch** streams video and sound. **Listen** streams sound only. You can watch several phones at once, and switch a live one between the two.
 - **Stop** turns off the phone's camera and microphone. Closing the dashboard does too.
 - **Record** saves the stream in your browser and downloads a `.webm` file when stopped.
-- **Rename** and **Remove** manage the phone.
+- The **…** menu renames or removes a phone.
+- **Light**, **Dark** and **System** set the theme. The choice is remembered in that browser. The app has its own switch.
 
 One browser can watch a phone at a time. A second one is offered **Take over**.
 
@@ -103,3 +109,5 @@ One browser can watch a phone at a time. A second one is offered **Take over**.
 ## License
 
 Copyright © 2026 Michael Strasser. All rights reserved. The source code is published for viewing only: it may not be used, copied, modified, hosted or redistributed without written permission. See [LICENSE](LICENSE).
+
+The bundled Instrument Sans and JetBrains Mono fonts are under the SIL Open Font License. Their license files are in `server/public/fonts/` and `android/app/src/main/assets/licenses/`.

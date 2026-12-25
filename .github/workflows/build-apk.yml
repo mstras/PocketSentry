@@ -32,6 +32,18 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Test app and draw its screens
+        working-directory: android
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Upload app screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-screens
+          path: android/app/build/screens
+          if-no-files-found: ignore
+
       - name: Build Debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
