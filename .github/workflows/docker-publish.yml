@@ -28,6 +28,24 @@ jobs:
         working-directory: server
         run: npm ci && npm test
 
+      - name: Test the compose stack with its relay
+        env:
+          COMPOSE_PROFILES: turn
+          TURN_HOST: 127.0.0.1
+          TURN_EXTERNAL_IP: 203.0.113.9
+        run: |
+          docker build -q -t ghcr.io/mstras/pocketsentry-server:latest server
+          docker compose up -d
+          sleep 5
+          docker compose logs
+          secret="$(sudo sed -n 's/^static-auth-secret=//p' data/turn/turnserver.conf)"
+          echo "::add-mask::$secret"
+          docker compose exec -T turn sh -c \
+            'turnutils_uclient -y -c -n 20 -u ci -W "$1" "$(hostname -i)"' sh "$secret" | tee relay.log
+          grep -q 'Total lost packets 0 ' relay.log
+          docker compose down
+          sudo rm -rf data
+
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3

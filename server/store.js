@@ -51,9 +51,15 @@ class Store {
         name TEXT NOT NULL,
         key_hash TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        last_seen INTEGER
+        last_seen INTEGER,
+        camera TEXT NOT NULL DEFAULT 'rear'
       );
     `);
+    // Databases from 0.2.0 don't have the camera column yet.
+    const columns = this.db.prepare('PRAGMA table_info(devices)').all();
+    if (!columns.some((column) => column.name === 'camera')) {
+      this.db.exec("ALTER TABLE devices ADD COLUMN camera TEXT NOT NULL DEFAULT 'rear'");
+    }
   }
 
   hasUser() {
@@ -140,6 +146,14 @@ class Store {
 
   deleteDevice(id) {
     return this.db.prepare('DELETE FROM devices WHERE id = ?').run(id).changes > 0;
+  }
+
+  getCamera(id) {
+    return this.db.prepare('SELECT camera FROM devices WHERE id = ?').get(id)?.camera ?? 'rear';
+  }
+
+  setCamera(id, camera) {
+    this.db.prepare('UPDATE devices SET camera = ? WHERE id = ?').run(camera, id);
   }
 
   touchDevice(id) {

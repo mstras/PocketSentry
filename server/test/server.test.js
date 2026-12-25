@@ -1,11 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
 const WebSocket = require('ws');
 const { createServer, cleanServerUrl } = require('../app');
+const { createIceServers } = require('../turn');
 
 const PASSWORD = 'correct horse battery';
 
@@ -214,6 +217,77 @@ test('accounts and devices survive a restart; reset keeps devices', async (t) =>
   assert.equal(two.store.listDevices().length, 1);
   two.store.close();
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+});
+
+test('each stream gets a temporary relay login, and the secret survives a restart', async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const s = await start(t, { dataDir, turn: { host: 'turn.example.com', port: 3479 } });
+  const conf = path.join(dataDir, 'turn', 'turnserver.conf');
+  const secret = /^static-auth-secret=(.+)$/m.exec(fs.readFileSync(conf, 'utf8'))[1];
+  assert.equal(fs.statSync(conf).mode & 0o777, 0o600);
+
+  await setup(s);
+  const d = await pair(s, 'Kitchen');
+  const [p, v] = [await phone(s, d), await viewer(s)];
+  v.send({ type: 'start', deviceId: d.deviceId, mode: 'video' });
+  const started = await p.next('start_video');
+  p.send({ type: 'offer', sdp: 'x', sessionId: started.sessionId, iceServers: 'ignored' });
+  const offer = await v.next('offer');
+  for (const [, relay] of [started.iceServers, offer.iceServers]) {
+    assert.equal(relay.urls[0], 'turn:turn.example.com:3479?transport=udp');
+    assert.ok(Number(relay.username.split(':')[0]) > Date.now() / 1000 + 3600);
+    assert.equal(relay.credential, crypto.createHmac('sha1', secret).update(relay.username).digest('base64'));
+  }
+
+  createIceServers({ dataDir, host: 'turn.example.com', log: () => {} });
+  assert.ok(fs.readFileSync(conf, 'utf8').includes(secret));
+});
+
+test('switching camera reaches the phone, and its answer is remembered', async (t) => {
+  const s = await start(t);
+  await setup(s);
+  const d = await pair(s, 'Kitchen');
+  const [p, v, other] = [await phone(s, d), await viewer(s), await viewer(s)];
+  const { deviceId } = d;
+  v.send({ type: 'start', deviceId, mode: 'video' });
+  const { sessionId, camera } = await p.next('start_video');
+  assert.equal(camera, 'rear');
+
+  other.send({ type: 'camera', deviceId, camera: 'front' }); // not watching, ignored
+  v.send({ type: 'camera', deviceId, camera: 'sideways' }); // not a camera, ignored
+  v.send({ type: 'camera', deviceId, camera: 'front' });
+  assert.deepEqual(await p.next('camera'), { type: 'camera', camera: 'front', sessionId });
+  assert.equal(p.queue.length, 0);
+  assert.equal(s.store.getCamera(deviceId), 'rear'); // until the phone confirms
+  p.send({ type: 'camera', camera: 'front', sessionId });
+  assert.equal((await v.next('camera')).camera, 'front');
+
+  v.send({ type: 'start', deviceId, mode: 'video' });
+  assert.equal((await p.next('start_video')).camera, 'front');
+});
+
+test('a 0.2.0 database is upgraded and keeps its devices', (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-'));
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const old = new DatabaseSync(path.join(dataDir, 'pocketsentry.db'));
+  old.exec(`CREATE TABLE devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL,
+              created_at INTEGER NOT NULL, last_seen INTEGER);
+            INSERT INTO devices VALUES ('a', 'Kitchen', 'x', 1, NULL)`);
+  old.close();
+  for (let i = 0; i < 2; i++) {
+    const { store } = createServer({ dataDir, log: () => {} });
+    assert.equal(store.listDevices()[0].name, 'Kitchen');
+    assert.equal(store.getCamera('a'), 'rear');
+    store.close();
+  }
+});
+
+test('without a valid TURN_HOST there is no relay', () => {
+  const log = () => {};
+  assert.equal(createIceServers({ log })().length, 1);
+  assert.equal(createIceServers({ host: 'https://x.example', secret: 's', log })().length, 1);
+  assert.equal(createIceServers({ host: 'x.example', secret: 's', log })().length, 2);
 });
 
 test('server addresses are normalized', () => {

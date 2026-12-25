@@ -1,8 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const show = (el, visible) => el.classList.toggle('hidden', !visible);
 
-const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }];
-
 let ws = null;
 let signedIn = false;
 let publicUrl = '';
@@ -117,6 +115,7 @@ function onMessage(msg) {
   if (!card) return;
   if (msg.type === 'offer') card.onOffer(msg);
   else if (msg.type === 'ice') card.onIce(msg);
+  else if (msg.type === 'camera') card.showCamera(msg.camera);
   else if (msg.type === 'stream_stopped') card.endStream(msg.reason);
   else if (msg.type === 'busy') card.onBusy();
   else if (msg.type === 'error') card.endStream(msg.message);
@@ -207,6 +206,10 @@ class DeviceCard {
     this.tile = $('tileTemplate').content.firstElementChild.cloneNode(true);
     this.tile.querySelector('.name').textContent = this.device.name;
     this.tileButton('swap').onclick = () => this.start(this.mode === 'audio' ? 'video' : 'audio');
+    this.tileButton('camera').onclick = () => {
+      this.tileButton('camera').disabled = true; // until the phone answers
+      send({ type: 'camera', deviceId: this.id, camera: this.camera === 'front' ? 'rear' : 'front' });
+    };
     this.tileButton('record').onclick = () => this.toggleRecording();
     this.tileButton('stop').onclick = () => {
       send({ type: 'stop', deviceId: this.id });
@@ -233,6 +236,7 @@ class DeviceCard {
     this.label('Connecting…');
     this.tileButton('swap').textContent = mode === 'audio' ? 'Turn video on' : 'Audio only';
     this.tileButton('record').disabled = true;
+    show(this.tileButton('camera'), false);
     send({ type: 'start', deviceId: this.id, mode, takeOver });
   }
 
@@ -250,10 +254,13 @@ class DeviceCard {
     status.append(button);
   }
 
-  async onOffer({ sdp, sessionId }) {
+  async onOffer({ sdp, sessionId, iceServers, cameras, camera }) {
     if (!this.tile) return;
     this.closePeer();
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    // Phones with one camera, and apps before 0.2.5, have nothing to switch.
+    show(this.tileButton('camera'), this.mode === 'video' && cameras?.length > 1);
+    this.showCamera(camera);
+    const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
     this.sessionId = sessionId;
     const signal = (payload) => send({ ...payload, deviceId: this.id, sessionId });
@@ -280,7 +287,7 @@ class DeviceCard {
       } else if (pc.connectionState === 'disconnected') {
         this.label('Weak connection. Trying to recover…');
       } else if (pc.connectionState === 'failed') {
-        this.fail('Could not connect to the phone. Its network may be blocking direct streams.');
+        this.fail('Could not connect to the phone. A network in between may be blocking the stream.');
       }
     };
 
@@ -298,6 +305,14 @@ class DeviceCard {
   onIce({ candidate, sdpMid, sdpMLineIndex, sessionId }) {
     if (!this.pc || sessionId !== this.sessionId || !candidate) return;
     this.pc.addIceCandidate({ candidate, sdpMid, sdpMLineIndex }).catch((err) => console.warn(err));
+  }
+
+  showCamera(camera) {
+    if (!this.tile) return;
+    this.camera = camera;
+    const button = this.tileButton('camera');
+    button.textContent = camera === 'front' ? 'Use rear camera' : 'Use front camera';
+    button.disabled = false;
   }
 
   // Draws the real sound level, so you can tell a quiet room from a dead stream.

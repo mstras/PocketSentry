@@ -12,6 +12,7 @@ Turn spare Android phones into cameras and microphones you can check from any br
 ## Features
 
 - **Several phones at once**, each with its own video, audio-only and stop controls
+- **Front or rear camera**, switched from the dashboard while you watch
 - **QR code pairing.** Every phone gets its own key, which you can revoke from the dashboard
 - **Password-protected dashboard** with one admin account
 - **Recording** in the browser, saved to your computer as `.webm`
@@ -50,6 +51,7 @@ Phones you are watching appear under **Live now**. The rest are listed below.
 | **Watch** | Streams video and sound |
 | **Listen** | Streams sound only |
 | **Audio only** / **Turn video on** | Switches a live stream between the two |
+| **Use front camera** / **Use rear camera** | Switches the phone's camera during a video stream. Each phone starts with the one you used last |
 | **Record** | Records the stream in your browser, and downloads it when you stop |
 | **Stop** | Turns off the phone's camera and microphone. Closing the dashboard does too |
 | **…** | Renames or removes a phone |
@@ -70,6 +72,7 @@ PUBLIC_URL=https://sentry.example.com
 | --- | --- | --- |
 | `HOST_PORT` | `8080` | Port you open in the browser. The port inside the container stays 8080. |
 | `PUBLIC_URL` | none | Address your phones use. Fills in the server address when you add a device. |
+| `COMPOSE_PROFILES`, `TURN_*` | none | Turn on and set up the [relay](#relay). |
 
 Your account and paired phones are stored in `./data`. Back up that folder and keep it when you update.
 
@@ -79,7 +82,48 @@ Put the server behind a reverse proxy with HTTPS, such as Caddy, Nginx or Pangol
 
 - **Use HTTPS.** Over plain `http://`, others on the network can read passwords and phone keys.
 - **Proxy login pages block phones.** If your proxy adds its own login, turn it off for this address, or bypass it for `/ws` and `/api/pair`.
-- **Some mobile networks block direct streams.** Video goes straight from the phone to your browser, and there is no relay (TURN) server yet.
+- **Some mobile networks block direct streams.** Turn on the relay below if a phone shows as online but streams fail.
+
+## Relay
+
+Video normally goes straight from the phone to your browser. Some networks, mostly mobile and corporate ones, block that. The optional relay ([coturn](https://github.com/coturn/coturn)) passes the stream through your server instead, and is only used when a direct connection fails.
+
+**1. Open ports.** On your router, forward these to the computer running PocketSentry:
+
+| Port | Protocol |
+| --- | --- |
+| 3478 | UDP and TCP |
+| 20160-20209 | UDP |
+
+**2. Pick an address.** Use a DNS name that points to your home's public IP address, or the IP address itself. It can't go through a tunnel or proxy such as Pangolin or Cloudflare, because those don't carry this traffic.
+
+**3. Turn it on** in `.env`, then run `docker compose up -d`:
+
+```bash
+COMPOSE_PROFILES=turn
+TURN_HOST=turn.example.com
+```
+
+**4. Test it.** Turn off Wi-Fi on the phone and start a stream. `docker logs pocketsentry-turn` shows a session when the relay is used.
+
+There is no password to manage. The server creates a secret, and gives each stream a temporary login. If your public IP address changes, run `docker restart pocketsentry-turn`.
+
+People signed in to your dashboard, and paired phones, can use the relay to send UDP traffic to your local network. It needs this to reach phones there.
+
+**No public IP address at home?** If your provider shares one address between customers (CGNAT), forwarding ports won't work. Run the relay on a rented server instead, with the same ports open there:
+
+```bash
+docker run -d --name pocketsentry-turn --restart unless-stopped \
+  -p 3478:3478/udp -p 3478:3478/tcp -p 20160-20209:20160-20209/udp \
+  coturn/coturn:4.9 --log-file=stdout '--external-ip=$(detect-external-ip)' \
+  --realm=pocketsentry --fingerprint --use-auth-secret --static-auth-secret=YOUR_SECRET \
+  --min-port=20160 --max-port=20209 --no-tls --no-dtls --no-tcp-relay \
+  '--allowed-peer-ip=$(hostname -i)' --denied-peer-ip=10.0.0.0-10.255.255.255 \
+  --denied-peer-ip=127.0.0.0-127.255.255.255 --denied-peer-ip=169.254.0.0-169.254.255.255 \
+  --denied-peer-ip=172.16.0.0-172.31.255.255 --denied-peer-ip=192.168.0.0-192.168.255.255
+```
+
+Make the secret with `openssl rand -hex 32`. In the `.env` at home, set `TURN_HOST` to the rented server's address and `TURN_SECRET` to the same secret, and leave out `COMPOSE_PROFILES`.
 
 ## Updating
 
@@ -100,7 +144,7 @@ Install the new APK on each phone. If Android refuses the update, the installed 
 | It loads on the server but not elsewhere | Use the server's IP address, not `localhost`, and check its firewall. |
 | The phone can't pair | Open the server address in the phone's own browser. If that fails, the address is wrong or can't be reached. |
 | "Request blocked: it came from another site" | Set `PUBLIC_URL` to the address in your browser. |
-| The phone is online but the stream fails | Put the phone and browser on the same Wi-Fi. If that works, the other network is blocking direct streams. |
+| The phone is online but the stream fails | Put the phone and browser on the same Wi-Fi. If that works, the other network is blocking direct streams: turn on the [relay](#relay). |
 | The phone goes offline when idle | Tap **Battery settings** in the app. |
 | Monitoring doesn't restart after a reboot | Newer Android versions can block this. Open the app and tap **Start monitoring**. |
 
@@ -121,7 +165,7 @@ flowchart LR
     Phone -- "Encrypted video and audio (WebRTC)" --> Browser
 ```
 
-The server handles logins, pairing and connecting the two sides. Video and audio don't pass through it. The browser and phone use Google's public STUN server to find a route to each other.
+The server handles logins, pairing and connecting the two sides. Video and audio don't pass through it unless you turn on the [relay](#relay) and a direct connection fails. The browser and phone use Google's public STUN server to find a route to each other.
 
 ## Development
 

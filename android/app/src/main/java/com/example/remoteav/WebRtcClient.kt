@@ -1,6 +1,8 @@
 package com.example.remoteav
 
 import android.content.Context
+import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -36,6 +38,9 @@ class WebRtcClient(
     private var videoTrack: VideoTrack? = null
     private var audioTrack: AudioTrack? = null
 
+    @Volatile
+    private var usingFront = false
+
     init {
         PeerConnectionFactory.initialize(
             PeerConnectionFactory.InitializationOptions.builder(context)
@@ -50,13 +55,10 @@ class WebRtcClient(
         audioDeviceModule.release()
     }
 
-    fun startStream(includeVideo: Boolean, sessionId: String) {
+    fun startStream(includeVideo: Boolean, sessionId: String, iceServers: JSONArray?, front: Boolean) {
         stopStream()
 
-        val iceServers = listOf(
-            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-        )
-        val rtcConfig = PeerConnection.RTCConfiguration(iceServers).apply {
+        val rtcConfig = PeerConnection.RTCConfiguration(parseIceServers(iceServers)).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
 
@@ -92,8 +94,8 @@ class WebRtcClient(
 
         if (includeVideo) {
             val enumerator = Camera2Enumerator(context)
-            val cameraName = enumerator.deviceNames.firstOrNull { enumerator.isBackFacing(it) }
-                ?: enumerator.deviceNames.firstOrNull()
+            val cameraName = findCamera(front) ?: enumerator.deviceNames.firstOrNull()
+            usingFront = cameraName != null && enumerator.isFrontFacing(cameraName)
 
             if (cameraName != null) {
                 videoCapturer = enumerator.createCapturer(cameraName, null)
@@ -118,9 +120,61 @@ class WebRtcClient(
                     put("type", "offer")
                     put("sessionId", sessionId)
                     put("sdp", desc.description)
+                    if (includeVideo) {
+                        put("camera", cameraLabel(usingFront))
+                        put("cameras", JSONArray(listOf(false, true).filter { findCamera(it) != null }.map(::cameraLabel)))
+                    }
                 })
             }
         }, offerConstraints)
+    }
+
+    /** Changes camera without restarting the stream, then reports which one is in use. */
+    fun switchCamera(front: Boolean, sessionId: String) {
+        fun report() = onSignal(JSONObject().apply {
+            put("type", "camera")
+            put("sessionId", sessionId)
+            put("camera", cameraLabel(usingFront))
+        })
+        val capturer = videoCapturer ?: return
+        val name = findCamera(front)
+        if (name == null || front == usingFront) {
+            report()
+            return
+        }
+        capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+            override fun onCameraSwitchDone(isFrontCamera: Boolean) {
+                usingFront = isFrontCamera
+                report()
+            }
+
+            override fun onCameraSwitchError(error: String?) {
+                Log.w("WebRtcClient", "Could not switch camera: $error")
+                report()
+            }
+        }, name)
+    }
+
+    private fun findCamera(front: Boolean): String? {
+        val enumerator = Camera2Enumerator(context)
+        return enumerator.deviceNames.firstOrNull {
+            if (front) enumerator.isFrontFacing(it) else enumerator.isBackFacing(it)
+        }
+    }
+
+    private fun cameraLabel(front: Boolean) = if (front) "front" else "rear"
+
+    /** The server sends these with each stream, including a temporary login for its relay. */
+    private fun parseIceServers(servers: JSONArray?): List<PeerConnection.IceServer> {
+        if (servers == null) return emptyList()
+        return (0 until servers.length()).map { i ->
+            val server = servers.getJSONObject(i)
+            val urls = server.getJSONArray("urls")
+            PeerConnection.IceServer.builder((0 until urls.length()).map { urls.getString(it) })
+                .setUsername(server.optString("username"))
+                .setPassword(server.optString("credential"))
+                .createIceServer()
+        }
     }
 
     fun setRemoteAnswer(sdp: String) {

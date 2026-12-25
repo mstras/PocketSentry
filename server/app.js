@@ -6,6 +6,7 @@ const { WebSocketServer } = require('ws');
 const { Store, SESSION_MS } = require('./store');
 const { generateCode, normalizeCode, PairingCodes, RateLimiter } = require('./codes');
 const { Hub } = require('./hub');
+const { createIceServers } = require('./turn');
 
 const COOKIE = 'pocketsentry_session';
 const MINUTE = 60 * 1000;
@@ -39,10 +40,11 @@ function createServer({
   trustProxy = 'loopback, linklocal, uniquelocal',
   pairingTtlMs = 5 * MINUTE,
   heartbeatMs = 30000,
+  turn = {},
   log = console.log,
 } = {}) {
   const store = new Store(dataDir);
-  const hub = new Hub(store);
+  const hub = new Hub(store, createIceServers({ dataDir, log, ...turn }));
   const pairing = new PairingCodes(pairingTtlMs);
   const loginLimit = new RateLimiter(10, 15 * MINUTE);
   const pairLimit = new RateLimiter(10, 15 * MINUTE);

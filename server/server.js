@@ -7,6 +7,11 @@ const { server, close } = createServer({
   dataDir: process.env.DATA_DIR || path.join(__dirname, 'data'),
   publicUrl: process.env.PUBLIC_URL || '',
   trustProxy: process.env.TRUST_PROXY || undefined,
+  turn: {
+    host: (process.env.TURN_HOST || '').trim(),
+    port: Number(process.env.TURN_PORT) || 3478,
+    secret: process.env.TURN_SECRET || '',
+  },
 });
 
 server.listen(PORT, () => {

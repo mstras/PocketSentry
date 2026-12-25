@@ -1,5 +1,7 @@
 const crypto = require('crypto');
 
+const CAMERAS = ['rear', 'front'];
+
 function send(ws, payload) {
   if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(payload));
 }
@@ -8,8 +10,9 @@ function send(ws, payload) {
 // Each device has at most one stream, owned by one viewer. Every stream gets its
 // own sessionId, so late messages from an earlier stream are dropped.
 class Hub {
-  constructor(store) {
+  constructor(store, iceServers) {
     this.store = store;
+    this.iceServers = iceServers;
     this.viewers = new Set();
     this.devices = new Map(); // deviceId -> { ws, stream: null | { id, viewer, mode } }
   }
@@ -124,7 +127,12 @@ class Hub {
       }
       const mode = msg.mode === 'audio' ? 'audio' : 'video';
       live.stream = { id: crypto.randomUUID(), viewer, mode };
-      send(live.ws, { type: mode === 'audio' ? 'start_audio' : 'start_video', sessionId: live.stream.id });
+      send(live.ws, {
+        type: mode === 'audio' ? 'start_audio' : 'start_video',
+        sessionId: live.stream.id,
+        camera: this.store.getCamera(deviceId),
+        iceServers: this.iceServers(),
+      });
       this.broadcastDevices();
       return;
     }
@@ -134,6 +142,8 @@ class Hub {
     if (msg.type === 'stop') {
       this.endStream(live);
       this.broadcastDevices();
+    } else if (msg.type === 'camera' && CAMERAS.includes(msg.camera)) {
+      send(live.ws, { type: 'camera', camera: msg.camera, sessionId: live.stream.id });
     } else if ((msg.type === 'answer' || msg.type === 'ice') && msg.sessionId === live.stream.id) {
       const { deviceId: _omit, ...payload } = msg;
       send(live.ws, payload);
@@ -143,8 +153,14 @@ class Hub {
   onDeviceMessage(deviceId, live, msg) {
     if (!msg || !live.stream || msg.sessionId !== live.stream.id) return;
     const { viewer } = live.stream;
-    if (msg.type === 'offer' || msg.type === 'ice') {
+    if (msg.type === 'offer') {
+      send(viewer, { ...msg, deviceId, iceServers: this.iceServers() });
+    } else if (msg.type === 'ice') {
       send(viewer, { ...msg, deviceId });
+    } else if (msg.type === 'camera' && CAMERAS.includes(msg.camera)) {
+      // The phone says which camera it is using now. Start with that one next time.
+      this.store.setCamera(deviceId, msg.camera);
+      send(viewer, { type: 'camera', deviceId, camera: msg.camera });
     } else if (msg.type === 'stream_stopped') {
       live.stream = null;
       send(viewer, { type: 'stream_stopped', deviceId, reason: 'Stream stopped by the device.' });
