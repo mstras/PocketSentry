@@ -1,85 +1,149 @@
+<img src="assets/logo.svg" width="72" alt="" />
+
 # PocketSentry
 
-A self-hosted WebSocket signaling server, web dashboard, and Kotlin Android app for remotely toggling live **Video + Audio** or **Audio Only** streaming over WebRTC, with local browser recording support.
+Turn spare Android phones into cameras and microphones you can check from any browser. You host the server, and nothing goes through a cloud account.
 
-![PocketSentry UI Render](assets/pocketsentry-render.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png" />
+  <img src="assets/hero-light.png" alt="PocketSentry dashboard with two live phones, next to the Android app" />
+</picture>
 
-## Architecture
+## Features
+
+- **Several phones at once**, each with its own video, audio-only and stop controls
+- **QR code pairing.** Every phone gets its own key, which you can revoke from the dashboard
+- **Password-protected dashboard** with one admin account
+- **Recording** in the browser, saved to your computer as `.webm`
+- **Light, dark and system themes** in the dashboard and the app
+- **Clear signs of streaming.** The app turns solid amber and shows a notification, and the camera and microphone turn off when nobody is watching
+
+## Quick start
+
+You need Docker, and a phone with Android 8.0 or newer.
+
+**1. Start the server.** Save [`docker-compose.yml`](docker-compose.yml) in a new folder, then run:
+
+```bash
+docker compose up -d
+docker logs pocketsentry-server
+```
+
+**2. Create your account.** Open `http://localhost:8080`, or use the server's IP address from another computer. Enter the setup code from the log and choose a username and password.
+
+**3. Install the app.** On the phone, download `PocketSentry-debug.apk` from [Releases](https://github.com/mstras/PocketSentry/releases) and open it.
+
+**4. Pair the phone.** In the dashboard, choose **Add device** and check the server address. In the app, tap **Scan QR code**, or type the address and code. Each code works once and expires after 5 minutes.
+
+![Pairing dialog with a QR code and a short code](assets/pairing.png)
+
+**5. Start monitoring.** In the app, tap **Start monitoring** and allow the camera, microphone and notifications. The phone shows as **Ready** in the dashboard. If it will sit idle for long periods, also tap **Battery settings** and allow it to run in the background.
+
+![The Android app before pairing, ready, and streaming](assets/app-screens.png)
+
+## Using the dashboard
+
+Phones you are watching appear under **Live now**. The rest are listed below.
+
+| Control | What it does |
+| --- | --- |
+| **Watch** | Streams video and sound |
+| **Listen** | Streams sound only |
+| **Audio only** / **Turn video on** | Switches a live stream between the two |
+| **Record** | Records the stream in your browser, and downloads it when you stop |
+| **Stop** | Turns off the phone's camera and microphone. Closing the dashboard does too |
+| **…** | Renames or removes a phone |
+| **Take over** | Moves a stream here from another browser. One browser can watch a phone at a time |
+
+The theme choice is remembered in each browser. The app has its own switch.
+
+## Settings
+
+Put these in a `.env` file next to `docker-compose.yml`, then run `docker compose up -d` again:
+
+```bash
+HOST_PORT=8001
+PUBLIC_URL=https://sentry.example.com
+```
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `HOST_PORT` | `8080` | Port you open in the browser. The port inside the container stays 8080. |
+| `PUBLIC_URL` | none | Address your phones use. Fills in the server address when you add a device. |
+
+Your account and paired phones are stored in `./data`. Back up that folder and keep it when you update.
+
+## Access from outside your network
+
+Put the server behind a reverse proxy with HTTPS, such as Caddy, Nginx or Pangolin, and set `PUBLIC_URL` to that address. The proxy has to pass WebSocket connections through.
+
+- **Use HTTPS.** Over plain `http://`, others on the network can read passwords and phone keys.
+- **Proxy login pages block phones.** If your proxy adds its own login, turn it off for this address, or bypass it for `/ws` and `/api/pair`.
+- **Some mobile networks block direct streams.** Video goes straight from the phone to your browser, and there is no relay (TURN) server yet.
+
+## Updating
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Install the new APK on each phone. If Android refuses the update, uninstall the old app first, then pair the phone again.
+
+**From 0.1:** use the new `docker-compose.yml`, which adds the `./data` folder. `AUTH_TOKEN` is no longer used. Update the server and app together, create your account, then pair each phone.
+
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| The page doesn't load | Run `docker ps`. It should show `8080/tcp` on the right of the arrow, as in `0.0.0.0:8001->8080/tcp`. To change the port, set `HOST_PORT` and nothing else. |
+| It loads on the server but not elsewhere | Use the server's IP address, not `localhost`, and check its firewall. |
+| The phone can't pair | Open the server address in the phone's own browser. If that fails, the address is wrong or can't be reached. |
+| "Request blocked: it came from another site" | Set `PUBLIC_URL` to the address in your browser. |
+| The phone is online but the stream fails | Put the phone and browser on the same Wi-Fi. If that works, the other network is blocking direct streams. |
+| The phone goes offline when idle | Tap **Battery settings** in the app. |
+| Monitoring doesn't restart after a reboot | Newer Android versions can block this. Open the app and tap **Start monitoring**. |
+
+**Forgot the password?** This gives you a new setup code and keeps your paired phones:
+
+```bash
+docker exec pocketsentry-server node reset-login.js
+docker restart pocketsentry-server
+docker logs --tail 20 pocketsentry-server
+```
+
+## How it works
 
 ```mermaid
 flowchart LR
-    Browser["Web Dashboard (Browser)"] <-- "WSS Commands & WebRTC Signaling" --> Server["Node.js WebSocket Server"]
-    Server <-- "WSS Commands & WebRTC Signaling" --> Phone["Android App (MonitorService)"]
-    Phone -- "Live WebRTC Video / Audio Stream" --> Browser
+    Browser["Dashboard (browser)"] <-- "Commands and call setup" --> Server["Your server (Node.js)"]
+    Server <-- "Commands and call setup" --> Phone["Android app"]
+    Phone -- "Encrypted video and audio (WebRTC)" --> Browser
 ```
 
-## Project Structure
+The server handles logins, pairing and connecting the two sides. Video and audio don't pass through it. The browser and phone use Google's public STUN server to find a route to each other.
 
-- `server/` — Node.js Express + WebSocket signaling server and web dashboard (`public/`).
-- `android/` — Kotlin Android app with a foreground service (`MonitorService`), WebSocket signaling (`SignalingClient`), and WebRTC streaming (`WebRtcClient`).
-- `assets/` — UI render previews.
+## Development
 
----
+- `server/`: Node.js server and dashboard (`public/`). Accounts and phones are kept in SQLite.
+- `android/`: Kotlin app. `MonitorService` runs in the foreground, `SignalingClient` talks to the server, and `WebRtcClient` streams.
+- `assets/`: logo and README images.
 
-## 1. Run the Self-Hosted Server
-
-### Option A: Docker (Recommended)
-
-```bash
-AUTH_TOKEN="your-strong-secret-token" docker compose up -d
-```
-
-Or build/run with `docker` directly:
-```bash
-docker run -d --name pocketsentry-server -p 8080:8080 -e AUTH_TOKEN="your-strong-secret-token" ghcr.io/mstras/pocketsentry-server:latest
-```
-
-### Option B: Node.js Directly
+Run the server without Docker (Node.js 22.13 or newer):
 
 ```bash
 cd server
 npm install
-AUTH_TOKEN="your-strong-secret-token" PORT=8080 npm start
-```
-
-On Windows PowerShell:
-```powershell
-cd server
-npm install
-$env:AUTH_TOKEN="your-strong-secret-token"
-$env:PORT="8080"
+npm test
 npm start
 ```
 
-Open `http://localhost:8080` in your browser, enter your `AUTH_TOKEN`, and click **Connect**.
+It also reads `PORT`, `DATA_DIR` and `TRUST_PROXY`. `TRUST_PROXY` lists the proxies whose forwarded headers are believed, which by default is any private address.
 
-> **Important for remote access:** Browsers only allow WebRTC on `https://` origins (or `http://localhost`). For remote use over the internet, put the server behind a reverse proxy with TLS (such as Caddy or Nginx + Let's Encrypt) and connect using `wss://your-domain.com/ws`.
-
----
-
-## 2. Build & Sideload the Android App
-
-1. Open the `android/` folder in **Android Studio**.
-2. Sync Gradle and build a signed APK (**Build > Generate Signed Bundle / APK > APK**), or build a debug APK for testing.
-3. Enable **Developer Options > USB Debugging** on your Android device and install via ADB:
-   ```powershell
-   adb install app\build\outputs\apk\debug\app-debug.apk
-   ```
-4. Open **PocketSentry** on the phone:
-   - Enter your WebSocket URL (e.g., `wss://your-domain.com/ws`, or `ws://10.0.2.2:8080/ws` on the Android Emulator).
-   - Enter the same `AUTH_TOKEN`.
-   - Tap **Start Remote Monitor Service** and grant Camera, Microphone, and Notification permissions.
-   - *(Optional)* Exempt the app from Battery Optimization in Android Settings if the phone will sit idle for long periods.
-
----
-
-## 3. Using the Web Dashboard
-
-- **Start Video + Audio**: Remotely starts camera + microphone capture and streams to the dashboard.
-- **Start Audio Only**: Remotely starts microphone-only capture for live listening.
-- **Stop Stream**: Stops camera/mic capture on the phone while keeping the signaling connection open.
-- **Record Locally**: Records the incoming live stream in your browser and downloads a `.webm` file when stopped.
+To build the app, open `android/` in Android Studio, or run `gradle assembleDebug` there with Gradle 8.10 and JDK 17. `gradle testDebugUnitTest` tests its screens and saves pictures of them in `app/build/screens`.
 
 ## License
 
 Copyright © 2026 Michael Strasser. All rights reserved. The source code is published for viewing only: it may not be used, copied, modified, hosted or redistributed without written permission. See [LICENSE](LICENSE).
+
+The bundled Instrument Sans and JetBrains Mono fonts are under the SIL Open Font License. Their license files are in `server/public/fonts/` and `android/app/src/main/assets/licenses/`.

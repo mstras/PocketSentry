@@ -1,13 +1,20 @@
 {
-  "name": "remote-av-server",
-  "version": "1.0.0",
+  "name": "pocketsentry-server",
+  "version": "0.2.0",
+  "private": true,
   "description": "Self-hosted WebSocket signaling server and web dashboard for PocketSentry",
   "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "reset-login": "node reset-login.js"
   },
   "dependencies": {
     "express": "^4.21.2",
+    "qrcode": "^1.5.4",
     "ws": "^8.18.0"
   }
 }

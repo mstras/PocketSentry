@@ -3,13 +3,16 @@ package com.example.remoteav
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
@@ -18,6 +21,10 @@ class MonitorService : Service(), SignalingClient.Listener {
 
     private var signalingClient: SignalingClient? = null
     private var webRtcClient: WebRtcClient? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** The server's id for the current stream. Messages about any other stream are ignored. */
+    private var sessionId: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -54,44 +61,81 @@ class MonitorService : Service(), SignalingClient.Listener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val url = intent?.getStringExtra(EXTRA_SERVER_URL)
-        val token = intent?.getStringExtra(EXTRA_TOKEN)
-
-        if (url.isNullOrBlank() || token.isNullOrBlank()) {
+        try {
+            startForegroundWithType("Connecting...")
+        } catch (_: Exception) {
+            // Newer Android versions refuse camera/microphone services started in the background.
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startForegroundWithType("Connected & waiting for commands")
+        val pairing = PairingStore(this).load()
+        if (pairing == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
+        MonitorState.current = MonitorState.CONNECTING
         signalingClient?.disconnect()
-        signalingClient = SignalingClient(url, token, this).also { it.connect() }
+        signalingClient = SignalingClient(pairing, this).also { it.connect() }
 
         return START_STICKY
     }
 
+    // Signaling callbacks arrive on network threads, so handle them one at a time on the main thread.
+
     override fun onConnected() {
-        updateNotification("Online — ready for remote commands")
+        mainHandler.post { setState(MonitorState.READY, "Ready. Camera and microphone are off.") }
     }
 
     override fun onDisconnected(reason: String) {
-        updateNotification("Reconnecting ($reason)...")
+        mainHandler.post {
+            // Nobody can stop the stream while we're offline, so don't keep recording.
+            stopStream()
+            setState(MonitorState.RECONNECTING, "Reconnecting ($reason)...")
+        }
+    }
+
+    override fun onUnpaired() {
+        mainHandler.post {
+            PairingStore(this).clear()
+            getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(MainActivity.KEY_AUTO_START, false)
+                .apply()
+            stopSelf()
+        }
     }
 
     override fun onMessage(message: JSONObject) {
-        when (message.optString("type")) {
+        mainHandler.post { handleMessage(message) }
+    }
+
+    private fun stopStream() {
+        sessionId = null
+        webRtcClient?.stopStream()
+    }
+
+    private fun startStream(message: JSONObject, includeVideo: Boolean) {
+        val id = message.optString("sessionId")
+        sessionId = id
+        webRtcClient?.startStream(includeVideo, id)
+    }
+
+    private fun handleMessage(message: JSONObject) {
+        val type = message.optString("type")
+        if (!type.startsWith("start_") && message.optString("sessionId") != sessionId) return
+        when (type) {
             "start_video" -> {
-                updateNotification("Streaming Video + Audio")
-                webRtcClient?.startStream(includeVideo = true)
+                setState(MonitorState.STREAMING_VIDEO, "Streaming video and audio")
+                startStream(message, includeVideo = true)
             }
             "start_audio" -> {
-                updateNotification("Streaming Audio Only")
-                webRtcClient?.startStream(includeVideo = false)
+                setState(MonitorState.STREAMING_AUDIO, "Streaming audio only")
+                startStream(message, includeVideo = false)
             }
             "stop" -> {
-                webRtcClient?.stopStream()
-                signalingClient?.send(JSONObject().put("type", "stream_stopped"))
-                updateNotification("Online — stream stopped")
+                stopStream()
+                setState(MonitorState.READY, "Ready. Camera and microphone are off.")
             }
             "answer" -> {
                 val sdp = message.optString("sdp")
@@ -121,7 +165,8 @@ class MonitorService : Service(), SignalingClient.Listener {
         }
     }
 
-    private fun updateNotification(status: String) {
+    private fun setState(state: MonitorState, status: String) {
+        MonitorState.current = state
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(NOTIFICATION_ID, buildNotification(status))
     }
@@ -130,8 +175,13 @@ class MonitorService : Service(), SignalingClient.Listener {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("PocketSentry")
             .setContentText(status)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .build()
     }
 
@@ -147,8 +197,11 @@ class MonitorService : Service(), SignalingClient.Listener {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        MonitorState.current = MonitorState.OFF
         signalingClient?.disconnect()
         webRtcClient?.release()
+        webRtcClient = null
         if (wakeLock?.isHeld == true) wakeLock?.release()
         if (wifiLock?.isHeld == true) wifiLock?.release()
         super.onDestroy()
@@ -157,8 +210,6 @@ class MonitorService : Service(), SignalingClient.Listener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val EXTRA_SERVER_URL = "extra_server_url"
-        const val EXTRA_TOKEN = "extra_token"
         private const val CHANNEL_ID = "remote_av_monitor_channel"
         private const val NOTIFICATION_ID = 1001
     }

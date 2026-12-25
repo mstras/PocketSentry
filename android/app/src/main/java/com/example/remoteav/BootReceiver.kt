@@ -11,15 +11,10 @@ class BootReceiver : BroadcastReceiver() {
 
         val prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
         val autoStart = prefs.getBoolean(MainActivity.KEY_AUTO_START, false)
-        val url = prefs.getString(MainActivity.KEY_SERVER_URL, null)
-        val token = prefs.getString(MainActivity.KEY_TOKEN, null)
 
-        if (!autoStart || url.isNullOrBlank() || token.isNullOrBlank()) return
+        if (!autoStart || PairingStore(context).load() == null) return
 
-        val serviceIntent = Intent(context, MonitorService::class.java).apply {
-            putExtra(MonitorService.EXTRA_SERVER_URL, url)
-            putExtra(MonitorService.EXTRA_TOKEN, token)
-        }
+        val serviceIntent = Intent(context, MonitorService::class.java)
 
         try {
             ContextCompat.startForegroundService(context, serviceIntent)
