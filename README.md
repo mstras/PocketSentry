@@ -2,67 +2,109 @@
 
 # PocketSentry
 
-A self-hosted WebSocket signaling server, web dashboard, and Kotlin Android app for remotely toggling live **Video + Audio** or **Audio Only** streaming over WebRTC, with local browser recording support.
+Turn spare Android phones into cameras and microphones you can check from any browser. You host the server, and nothing goes through a cloud account.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/dashboard-dark.png" />
-  <img src="assets/dashboard-light.png" alt="PocketSentry dashboard with one phone streaming video, one streaming audio, and two more in the list" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png" />
+  <img src="assets/hero-light.png" alt="PocketSentry dashboard with two live phones, next to the Android app" />
 </picture>
 
-## Architecture
+## Features
 
-```mermaid
-flowchart LR
-    Browser["Web Dashboard (Browser)"] <-- "WSS Commands & WebRTC Signaling" --> Server["Node.js WebSocket Server"]
-    Server <-- "WSS Commands & WebRTC Signaling" --> Phone["Android App (MonitorService)"]
-    Phone -- "Live WebRTC Video / Audio Stream" --> Browser
-```
+- **Several phones at once**, each with its own video, audio-only and stop controls
+- **QR code pairing.** Every phone gets its own key, which you can revoke from the dashboard
+- **Password-protected dashboard** with one admin account
+- **Recording** in the browser, saved to your computer as `.webm`
+- **Light, dark and system themes** in the dashboard and the app
+- **Clear signs of streaming.** The app turns solid amber and shows a notification, and the camera and microphone turn off when nobody is watching
 
-## Project Structure
+## Quick start
 
-- `server/` — Node.js Express + WebSocket signaling server and web dashboard (`public/`).
-- `android/` — Kotlin Android app with a foreground service (`MonitorService`), WebSocket signaling (`SignalingClient`), and WebRTC streaming (`WebRtcClient`).
-- `assets/` — Logo and screenshots.
+You need Docker, and a phone with Android 8.0 or newer.
 
----
-
-## 1. Run the Self-Hosted Server
-
-### Option A: Docker (Recommended)
+**1. Start the server.** Save [`docker-compose.yml`](docker-compose.yml) in a new folder, then run:
 
 ```bash
 docker compose up -d
 docker logs pocketsentry-server
 ```
 
-The log shows a **setup code**. Open `http://localhost:8080`, enter the code, and create your admin account.
+**2. Create your account.** Open `http://localhost:8080`, or use the server's IP address from another computer. Enter the setup code from the log and choose a username and password.
 
-Accounts and paired devices are stored in `./data`, so keep that folder. Optional settings go in a `.env` file next to `docker-compose.yml`:
+**3. Install the app.** On the phone, download `PocketSentry-debug.apk` from [Releases](https://github.com/mstras/PocketSentry/releases) and open it.
 
-| Setting | What it does |
+**4. Pair the phone.** In the dashboard, choose **Add device** and check the server address. In the app, tap **Scan QR code**, or type the address and code. Each code works once and expires after 5 minutes.
+
+![Pairing dialog with a QR code and a short code](assets/pairing.png)
+
+**5. Start monitoring.** In the app, tap **Start monitoring** and allow the camera, microphone and notifications. The phone shows as **Ready** in the dashboard. If it will sit idle for long periods, also tap **Battery settings** and allow it to run in the background.
+
+![The Android app before pairing, ready, and streaming](assets/app-screens.png)
+
+## Using the dashboard
+
+Phones you are watching appear under **Live now**. The rest are listed below.
+
+| Control | What it does |
 | --- | --- |
-| `HOST_PORT` | Port on the host. Default `8080`. |
-| `PUBLIC_URL` | Address your phones use, such as `https://sentry.example.com`. Pre-fills pairing codes. |
+| **Watch** | Streams video and sound |
+| **Listen** | Streams sound only |
+| **Audio only** / **Turn video on** | Switches a live stream between the two |
+| **Record** | Records the stream in your browser, and downloads it when you stop |
+| **Stop** | Turns off the phone's camera and microphone. Closing the dashboard does too |
+| **…** | Renames or removes a phone |
+| **Take over** | Moves a stream here from another browser. One browser can watch a phone at a time |
 
-### Option B: Node.js Directly
+The theme choice is remembered in each browser. The app has its own switch.
 
-Needs Node.js 22.13 or newer.
+## Settings
+
+Put these in a `.env` file next to `docker-compose.yml`, then run `docker compose up -d` again:
 
 ```bash
-cd server
-npm install
-npm start
+HOST_PORT=8001
+PUBLIC_URL=https://sentry.example.com
 ```
 
-`PORT`, `PUBLIC_URL`, `DATA_DIR` and `TRUST_PROXY` can be set as environment variables. `TRUST_PROXY` lists the proxies whose forwarded headers are believed. By default that is any private address.
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `HOST_PORT` | `8080` | Port you open in the browser. The port inside the container stays 8080. |
+| `PUBLIC_URL` | none | Address your phones use. Fills in the server address when you add a device. |
 
-### Remote access
+Your account and paired phones are stored in `./data`. Back up that folder and keep it when you update.
 
-Put the server behind a reverse proxy with TLS, such as Caddy, Nginx or Pangolin. Over plain `http://`, logins and device keys can be read by others on the network.
+## Access from outside your network
 
-If the proxy has its own login page, phones can't get past it. Turn it off for this hostname, or bypass it for `/ws` and `/api/pair`.
+Put the server behind a reverse proxy with HTTPS, such as Caddy, Nginx or Pangolin, and set `PUBLIC_URL` to that address. The proxy has to pass WebSocket connections through.
 
-### Forgot the password?
+- **Use HTTPS.** Over plain `http://`, others on the network can read passwords and phone keys.
+- **Proxy login pages block phones.** If your proxy adds its own login, turn it off for this address, or bypass it for `/ws` and `/api/pair`.
+- **Some mobile networks block direct streams.** Video goes straight from the phone to your browser, and there is no relay (TURN) server yet.
+
+## Updating
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Install the new APK on each phone. If Android refuses the update, uninstall the old app first, then pair the phone again.
+
+**From 0.1:** use the new `docker-compose.yml`, which adds the `./data` folder. `AUTH_TOKEN` is no longer used. Update the server and app together, create your account, then pair each phone.
+
+## Troubleshooting
+
+| Problem | What to try |
+| --- | --- |
+| The page doesn't load | Run `docker ps`. It should show `8080/tcp` on the right of the arrow, as in `0.0.0.0:8001->8080/tcp`. To change the port, set `HOST_PORT` and nothing else. |
+| It loads on the server but not elsewhere | Use the server's IP address, not `localhost`, and check its firewall. |
+| The phone can't pair | Open the server address in the phone's own browser. If that fails, the address is wrong or can't be reached. |
+| "Request blocked: it came from another site" | Set `PUBLIC_URL` to the address in your browser. |
+| The phone is online but the stream fails | Put the phone and browser on the same Wi-Fi. If that works, the other network is blocking direct streams. |
+| The phone goes offline when idle | Tap **Battery settings** in the app. |
+| Monitoring doesn't restart after a reboot | Newer Android versions can block this. Open the app and tap **Start monitoring**. |
+
+**Forgot the password?** This gives you a new setup code and keeps your paired phones:
 
 ```bash
 docker exec pocketsentry-server node reset-login.js
@@ -70,41 +112,35 @@ docker restart pocketsentry-server
 docker logs --tail 20 pocketsentry-server
 ```
 
-This gives you a new setup code. Paired devices are kept.
+## How it works
 
----
+```mermaid
+flowchart LR
+    Browser["Dashboard (browser)"] <-- "Commands and call setup" --> Server["Your server (Node.js)"]
+    Server <-- "Commands and call setup" --> Phone["Android app"]
+    Phone -- "Encrypted video and audio (WebRTC)" --> Browser
+```
 
-## 2. Install the Android App
+The server handles logins, pairing and connecting the two sides. Video and audio don't pass through it. The browser and phone use Google's public STUN server to find a route to each other.
 
-1. Download `PocketSentry-debug.apk` from [Releases](https://github.com/mstras/PocketSentry/releases), or open `android/` in **Android Studio** and build it.
-2. Install it on the phone, directly or with `adb install PocketSentry-debug.apk`. If Android refuses to update an older copy, uninstall that copy first.
+## Development
 
-## 3. Pair a Phone
+- `server/`: Node.js server and dashboard (`public/`). Accounts and phones are kept in SQLite.
+- `android/`: Kotlin app. `MonitorService` runs in the foreground, `SignalingClient` talks to the server, and `WebRtcClient` streams.
+- `assets/`: logo and README images.
 
-1. In the dashboard, choose **Add device**, check the server address, and create a code.
-2. In the app, tap **Scan QR code**, or type the address and code. Codes work once and expire after 5 minutes.
-3. Tap **Start monitoring** and allow Camera, Microphone and Notifications.
-4. *(Optional)* Tap **Battery settings** if the phone will sit idle for long periods.
+Run the server without Docker (Node.js 22.13 or newer):
 
-Each phone gets its own key, so removing one from the dashboard doesn't affect the others.
+```bash
+cd server
+npm install
+npm test
+npm start
+```
 
----
+It also reads `PORT`, `DATA_DIR` and `TRUST_PROXY`. `TRUST_PROXY` lists the proxies whose forwarded headers are believed, which by default is any private address.
 
-## 4. Using the Web Dashboard
-
-Phones you are watching appear under **Live now**. The rest are listed below.
-
-- **Watch** streams video and sound. **Listen** streams sound only. You can watch several phones at once, and switch a live one between the two.
-- **Stop** turns off the phone's camera and microphone. Closing the dashboard does too.
-- **Record** saves the stream in your browser and downloads a `.webm` file when stopped.
-- The **…** menu renames or removes a phone.
-- **Light**, **Dark** and **System** set the theme. The choice is remembered in that browser. The app has its own switch.
-
-One browser can watch a phone at a time. A second one is offered **Take over**.
-
-## Upgrading from 0.1
-
-`AUTH_TOKEN` is gone. Update the server and the app together, create your admin account, then pair each phone.
+To build the app, open `android/` in Android Studio, or run `gradle assembleDebug` there with Gradle 8.10 and JDK 17. `gradle testDebugUnitTest` tests its screens and saves pictures of them in `app/build/screens`.
 
 ## License
 
