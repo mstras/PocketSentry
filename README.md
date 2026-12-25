@@ -22,7 +22,7 @@ Turn spare Android phones into cameras and microphones you can check from any br
 
 You need Docker, and a phone with Android 8.0 or newer.
 
-**1. Start the server.** Save [`docker-compose.yml`](docker-compose.yml) in a new folder, then run:
+**1. Start the server.** Save [`docker-compose.yml`](docker-compose.yml) in a new folder. To change the port or set a public address, also save [`.env.example`](.env.example) there as `.env` and edit it. Then run:
 
 ```bash
 docker compose up -d
@@ -59,7 +59,7 @@ The theme choice is remembered in each browser. The app has its own switch.
 
 ## Settings
 
-Put these in a `.env` file next to `docker-compose.yml`, then run `docker compose up -d` again:
+Copy [`.env.example`](.env.example) to `.env` next to `docker-compose.yml`, edit it, then run `docker compose up -d` again. For example:
 
 ```bash
 HOST_PORT=8001
