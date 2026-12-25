@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.remoteav"
+        applicationId = "com.strasserco.pocketsentry"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
