@@ -85,7 +85,10 @@ function connect() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const socket = new WebSocket(`${proto}//${location.host}/ws`);
   ws = socket;
-  socket.onopen = () => show($('offline'), false);
+  socket.onopen = () => {
+    show($('offline'), false);
+    loadRecordings();
+  };
   socket.onmessage = (event) => onMessage(JSON.parse(event.data));
   socket.onclose = () => {
     if (ws !== socket) return;
@@ -105,6 +108,10 @@ function connect() {
 function onMessage(msg) {
   if (msg.type === 'devices') {
     renderDevices(msg.devices);
+    return;
+  }
+  if (msg.type === 'recordings') {
+    loadRecordings();
     return;
   }
   if (msg.type === 'paired') {
@@ -137,8 +144,23 @@ function refreshSections() {
   const live = all.filter((card) => card.tile).length;
   show($('liveSection'), live > 0);
   show($('restSection'), live < all.length);
+  show($('liveDot'), live > 0);
   $('restTitle').textContent = live ? 'Other devices' : 'Your devices';
 }
+
+// ---------- Devices and Recordings tabs ----------
+
+function showView() {
+  const recordings = location.hash === '#recordings';
+  // Streams keep playing while you look through recordings.
+  show($('devicesView'), !recordings);
+  show($('recordingsView'), recordings);
+  show($('addBtn'), !recordings);
+  $('devicesTab').toggleAttribute('aria-current', !recordings);
+  $('recordingsTab').toggleAttribute('aria-current', recordings);
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', showView);
 
 // ---------- One phone ----------
 
@@ -373,28 +395,28 @@ class DeviceCard {
   toggleRecording() {
     const button = this.tileButton('record');
     if (this.recorder) {
-      if (this.recorder.state !== 'inactive') this.recorder.stop();
+      this.recorder.stop();
       this.recorder = null;
+      clearInterval(this.recordTimer);
       button.textContent = 'Record';
       button.classList.remove('recording');
       return;
     }
     if (!this.video.srcObject) return;
-    const chunks = [];
-    const recorder = new MediaRecorder(this.video.srcObject);
-    const name = this.device.name.replace(/[^\p{L}\p{N}]+/gu, '-');
-    recorder.ondataavailable = ({ data }) => { if (data.size) chunks.push(data); };
-    recorder.onstop = () => {
-      if (!chunks.length) return;
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob(chunks, { type: chunks[0].type || 'video/webm' }));
-      link.download = `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    };
-    recorder.start(1000);
-    this.recorder = recorder;
-    button.textContent = 'Stop recording';
+    const upload = new RecordingUpload(this.video.srcObject, {
+      deviceId: this.id,
+      kind: this.mode,
+      onEnd: (error) => {
+        // It can also end by itself, such as when the server's disk is full.
+        if (this.recorder === upload) this.toggleRecording();
+        if (error) toast(`Recording stopped. ${error}`);
+        else toast('Saved to Recordings', 'View', () => { location.hash = 'recordings'; });
+      },
+    });
+    this.recorder = upload;
+    const tick = () => { button.textContent = `Stop recording ${clock((Date.now() - upload.startedAt) / 1000)}`; };
+    this.recordTimer = setInterval(tick, 1000);
+    tick();
     button.classList.add('recording');
   }
 
@@ -539,8 +561,11 @@ async function init() {
   publicUrl = status.publicUrl || '';
   show($('authView'), false);
   show($('appView'), true);
+  showView();
+  loadRecordings();
   connect();
 }
 
 localStorage.removeItem('remote_av_token'); // left over from versions before 0.2
-init().catch(showAuth);
+// Waits for recordings.js too.
+addEventListener('DOMContentLoaded', () => init().catch(showAuth));

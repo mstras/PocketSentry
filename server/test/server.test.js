@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const http = require('node:http');
+const { execFileSync } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -281,6 +283,128 @@ test('a 0.2.0 database is upgraded and keeps its devices', (t) => {
     assert.equal(store.getCamera('a'), 'rear');
     store.close();
   }
+});
+
+// A real recording like a browser makes: no length, no index.
+function sampleRecording(dir, video) {
+  const file = path.join(dir, 'sample.webm');
+  const sound = ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=3'];
+  const picture = ['-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10:duration=3'];
+  execFileSync('ffmpeg', ['-v', 'error', '-y', ...(video ? picture : []), ...sound,
+    ...(video ? ['-c:v', 'libvpx'] : []), '-c:a', 'libopus', '-live', '1', file]);
+  return fs.readFileSync(file);
+}
+
+async function record(s, deviceId, kind, data) {
+  const { body } = await s.api('POST', '/api/recordings', { deviceId, kind });
+  const send = (seq, piece) => fetch(`${s.base}/api/recordings/${body.id}/chunks/${seq}`, {
+    method: 'POST', headers: { cookie: s.cookie(), 'Content-Type': 'application/octet-stream' }, body: piece,
+  });
+  const half = Math.floor(data.length / 2);
+  assert.equal((await send(0, data.subarray(0, half))).status, 200);
+  assert.equal((await send(2, data.subarray(half))).status, 409); // out of order
+  assert.equal((await send(1, data.subarray(half))).status, 200);
+  assert.equal((await send(1, data.subarray(half))).status, 200); // retried, ignored
+  return body.id;
+}
+
+const library = async (s) => (await s.api('GET', '/api/recordings')).body;
+
+async function withData(t, options = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ps-'));
+  const s = await start(t, { dataDir, ...options });
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  await setup(s);
+  return { ...s, dataDir, device: await pair(s, 'Front hall') };
+}
+
+test('a video recording becomes a seekable video, sound, a picture and a waveform', async (t) => {
+  const s = await withData(t);
+  const id = await record(s, s.device.deviceId, 'video', sampleRecording(s.dataDir, true));
+  await s.api('POST', `/api/recordings/${id}/finish`);
+  await s.recordings.queue;
+  const [rec] = (await library(s)).recordings;
+  assert.equal(rec.status, 'ready');
+  assert.equal(rec.kind, 'video');
+  assert.equal(rec.deviceName, 'Front hall');
+  assert.ok(Math.abs(rec.duration - 3) < 0.3, `duration ${rec.duration}`);
+  assert.equal(rec.peaks.length, 96);
+  assert.ok(rec.peaks[40] > 50);
+  assert.ok(!fs.existsSync(path.join(s.dataDir, 'recordings', id, 'source')));
+
+  const get = (file, headers = {}) => fetch(`${s.base}/api/recordings/${id}/${file}`, { headers: { cookie: s.cookie(), ...headers } });
+  assert.equal((await get('video')).headers.get('content-type'), 'video/webm');
+  assert.equal((await get('thumb')).headers.get('content-type'), 'image/jpeg');
+  assert.equal((await get('audio', { range: 'bytes=0-9' })).status, 206);
+  assert.match((await get('audio?download')).headers.get('content-disposition'), /Front-hall-.*\.m4a/);
+  assert.equal((await get('original')).status, 404);
+  assert.equal((await get('video', { cookie: '' })).status, 401);
+
+  await s.api('PATCH', `/api/recordings/${id}`, { title: 'Parcel arrives' });
+  assert.equal((await library(s)).recordings[0].title, 'Parcel arrives');
+  await s.api('DELETE', `/api/recordings/${id}`);
+  assert.equal((await library(s)).recordings.length, 0);
+  assert.ok(!fs.existsSync(path.join(s.dataDir, 'recordings', id)));
+});
+
+test('a recording whose browser disappeared is finished by the server', async (t) => {
+  const s = await withData(t, { heartbeatMs: 40, recordingIdleMs: 60 });
+  const id = await record(s, s.device.deviceId, 'audio', sampleRecording(s.dataDir, false));
+  await new Promise((r) => setTimeout(r, 250));
+  await s.recordings.queue;
+  const [rec] = (await library(s)).recordings;
+  assert.equal(rec.status, 'ready');
+  assert.equal(rec.kind, 'audio');
+  assert.equal((await s.api('POST', `/api/recordings/${id}/finish`)).status, 200); // late, harmless
+  // One that never sent anything leaves nothing behind.
+  await s.api('POST', '/api/recordings', { deviceId: s.device.deviceId, kind: 'audio' });
+  await new Promise((r) => setTimeout(r, 250));
+  await s.recordings.queue;
+  assert.equal((await library(s)).recordings.length, 1);
+});
+
+test('a broken recording is kept as the original', async (t) => {
+  const s = await withData(t);
+  const id = await record(s, s.device.deviceId, 'audio', Buffer.from('not a recording at all'));
+  await s.api('POST', `/api/recordings/${id}/finish`);
+  await s.recordings.queue;
+  const [rec] = (await library(s)).recordings;
+  assert.equal(rec.status, 'failed');
+  assert.equal((await fetch(`${s.base}/api/recordings/${id}/original`, { headers: { cookie: s.cookie() } })).status, 200);
+});
+
+test('sound goes to pocket-sync, and its token stays on the server', async (t) => {
+  const s = await withData(t);
+  const seen = [];
+  const other = http.createServer(async (req, res) => {
+    const pieces = [];
+    for await (const piece of req) pieces.push(piece);
+    const body = Buffer.concat(pieces).toString('latin1');
+    const good = req.headers.authorization === 'Bearer psk_good';
+    const hasFile = body.includes('filename="recording.m4a"');
+    if (good && hasFile) seen.push(body);
+    res.writeHead(!good ? 401 : hasFile ? 200 : 400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(good && hasFile ? { ok: true, id: 'upl_1' } : { ok: false, detail: 'no' }));
+  });
+  other.listen(0, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => other.close());
+  const url = `http://127.0.0.1:${other.address().port}`;
+
+  const id = await record(s, s.device.deviceId, 'video', sampleRecording(s.dataDir, true));
+  await s.api('POST', `/api/recordings/${id}/finish`);
+  await s.recordings.queue;
+  assert.equal((await s.api('POST', `/api/recordings/${id}/send`)).status, 409);
+  assert.match((await s.api('PUT', '/api/pocketsync', { url, token: 'psk_bad' })).body.error, /refused/);
+  assert.match((await s.api('PUT', '/api/pocketsync', { url: s.base, token: 'psk_good' })).body.error, /not as pocket-sync/);
+  assert.equal((await s.api('PUT', '/api/pocketsync', { url, token: 'psk_good' })).status, 200);
+  assert.ok(!JSON.stringify(await library(s)).includes('psk_good'));
+
+  const sent = await s.api('POST', `/api/recordings/${id}/send`, { title: 'Front hall, Dec 25' });
+  assert.equal(sent.body.url, `${url}/#upl_1`);
+  assert.match(seen[0], /Front hall, Dec 25/);
+  assert.match(seen[0], /recorded_at"\r\n\r\n20\d\d-/);
+  assert.equal((await library(s)).recordings[0].sentUrl, `${url}/#upl_1`);
 });
 
 test('without a valid TURN_HOST there is no relay', () => {

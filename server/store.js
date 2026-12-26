@@ -54,6 +54,25 @@ class Store {
         last_seen INTEGER,
         camera TEXT NOT NULL DEFAULT 'rear'
       );
+      CREATE TABLE IF NOT EXISTS recordings (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        device_name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        duration REAL NOT NULL DEFAULT 0,
+        size INTEGER NOT NULL DEFAULT 0,
+        video TEXT,
+        audio TEXT,
+        peaks TEXT,
+        error TEXT,
+        pocketsync_id TEXT
+      );
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
     `);
     // Databases from 0.2.0 don't have the camera column yet.
     const columns = this.db.prepare('PRAGMA table_info(devices)').all();
@@ -158,6 +177,46 @@ class Store {
 
   touchDevice(id) {
     this.db.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').run(Date.now(), id);
+  }
+
+  createRecording({ id, deviceName, kind }) {
+    this.db
+      .prepare("INSERT INTO recordings (id, device_name, kind, status, started_at) VALUES (?, ?, ?, 'recording', ?)")
+      .run(id, deviceName, kind, Date.now());
+  }
+
+  listRecordings() {
+    return this.db.prepare('SELECT * FROM recordings ORDER BY started_at DESC, id').all();
+  }
+
+  unfinishedRecordings() {
+    return this.db.prepare("SELECT id FROM recordings WHERE status IN ('recording', 'processing')").all();
+  }
+
+  getRecording(id) {
+    return this.db.prepare('SELECT * FROM recordings WHERE id = ?').get(id) || null;
+  }
+
+  // Column names come from our own code, never from a request.
+  updateRecording(id, changes) {
+    const columns = Object.keys(changes);
+    return this.db
+      .prepare(`UPDATE recordings SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
+      .run(...Object.values(changes), id).changes > 0;
+  }
+
+  deleteRecording(id) {
+    return this.db.prepare('DELETE FROM recordings WHERE id = ?').run(id).changes > 0;
+  }
+
+  getSetting(key) {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+    return row ? JSON.parse(row.value) : null;
+  }
+
+  setSetting(key, value) {
+    if (value === null) this.db.prepare('DELETE FROM settings WHERE key = ?').run(key);
+    else this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
   }
 
   close() {

@@ -15,7 +15,8 @@ Turn spare Android phones into cameras and microphones you can check from any br
 - **Front or rear camera**, switched from the dashboard while you watch
 - **QR code pairing.** Every phone gets its own key, which you can revoke from the dashboard
 - **Password-protected dashboard** with one admin account
-- **Recording** in the browser, saved to your computer as `.webm`
+- **Recordings library** on your server, with playback, search, sharing and downloads
+- **Transcripts** by sending a recording's sound to [pocket-sync](https://github.com/mstras/pocket-sync)
 - **Light, dark and system themes** in the dashboard and the app
 - **Clear signs of streaming.** The app turns solid amber and shows a notification, and the camera and microphone turn off when nobody is watching
 
@@ -52,12 +53,30 @@ Phones you are watching appear under **Live now**. The rest are listed below.
 | **Listen** | Streams sound only |
 | **Audio only** / **Turn video on** | Switches a live stream between the two |
 | **Use front camera** / **Use rear camera** | Switches the phone's camera during a video stream. Each phone starts with the one you used last |
-| **Record** | Records the stream in your browser, and downloads it when you stop |
+| **Record** | Saves the stream to [Recordings](#recordings) until you stop recording or stop the stream |
 | **Stop** | Turns off the phone's camera and microphone. Closing the dashboard does too |
 | **…** | Renames or removes a phone |
 | **Take over** | Moves a stream here from another browser. One browser can watch a phone at a time |
 
 The theme choice is remembered in each browser. The app has its own switch.
+
+## Recordings
+
+![The recordings library](assets/recordings.png)
+
+Everything you record is kept on your server under **Recordings**, grouped by day. Open one to play it, jump around by clicking the waveform, rename it or delete it. **Download** saves the video, or just the sound. On phones and some computers, **Share** passes either one to another app.
+
+Recording happens in the browser you are watching from, which sends it to the server every 2 seconds. If the tab closes, you keep what was recorded up to then. The server has no time limit and never deletes recordings itself. Video takes roughly 1 GB an hour. New recordings are refused when less than 500 MB of disk space is left.
+
+### Transcripts with pocket-sync
+
+1. In pocket-sync, open **Settings > Share from your phone** and choose **Create upload token**. It starts with `psk_`.
+2. In PocketSentry, open **Recordings**, choose **Connect pocket-sync**, and enter its address and the token.
+3. Open a recording and choose **Send to pocket-sync**. Only the sound is sent, with the recording's name and time. **Open it there** takes you to it.
+
+If a proxy login protects pocket-sync, let `/api/upload` through. pocket-sync needs its own Gemini or OpenAI key to transcribe.
+
+The token can only add recordings to pocket-sync. It is stored in PocketSentry's `./data` folder and never sent to the browser.
 
 ## Settings
 
@@ -74,7 +93,7 @@ PUBLIC_URL=https://sentry.example.com
 | `PUBLIC_URL` | none | Address your phones use. Fills in the server address when you add a device. |
 | `COMPOSE_PROFILES`, `TURN_*` | none | Turn on and set up the [relay](#relay). |
 
-Your account and paired phones are stored in `./data`. Back up that folder and keep it when you update.
+Your account, paired phones and recordings are stored in `./data`. Back up that folder and keep it when you update.
 
 ## Access from outside your network
 
@@ -169,11 +188,11 @@ The server handles logins, pairing and connecting the two sides. Video and audio
 
 ## Development
 
-- `server/`: Node.js server and dashboard (`public/`). Accounts and phones are kept in SQLite.
+- `server/`: Node.js server and dashboard (`public/`). Accounts, phones and the list of recordings are kept in SQLite. `recordings.js` prepares files with ffmpeg, and `pocketsync.js` sends sound to pocket-sync.
 - `android/`: Kotlin app. `MonitorService` runs in the foreground, `SignalingClient` talks to the server, and `WebRtcClient` streams.
 - `assets/`: logo and README images.
 
-Run the server without Docker (Node.js 22.13 or newer):
+Run the server without Docker (Node.js 22.13 or newer, and ffmpeg for recordings):
 
 ```bash
 cd server

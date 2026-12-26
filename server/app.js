@@ -7,6 +7,8 @@ const { Store, SESSION_MS } = require('./store');
 const { generateCode, normalizeCode, PairingCodes, RateLimiter } = require('./codes');
 const { Hub } = require('./hub');
 const { createIceServers } = require('./turn');
+const { Recordings, RecordingError } = require('./recordings');
+const { checkConnection, sendAudio, PocketSyncError } = require('./pocketsync');
 
 const COOKIE = 'pocketsentry_session';
 const MINUTE = 60 * 1000;
@@ -40,11 +42,15 @@ function createServer({
   trustProxy = 'loopback, linklocal, uniquelocal',
   pairingTtlMs = 5 * MINUTE,
   heartbeatMs = 30000,
+  recordingIdleMs = 2 * MINUTE,
   turn = {},
   log = console.log,
 } = {}) {
   const store = new Store(dataDir);
   const hub = new Hub(store, createIceServers({ dataDir, log, ...turn }));
+  const recordings = new Recordings({
+    store, dataDir, log, idleMs: recordingIdleMs, onChange: () => hub.notifyRecordings(),
+  });
   const pairing = new PairingCodes(pairingTtlMs);
   const loginLimit = new RateLimiter(10, 15 * MINUTE);
   const pairLimit = new RateLimiter(10, 15 * MINUTE);
@@ -202,9 +208,136 @@ function createServer({
     res.json({ ok: true });
   });
 
+  // ---------- Recordings ----------
+
+  const pocketSync = () => store.getSetting('pocketsync');
+
+  function describe(recording) {
+    const { url } = pocketSync() || {};
+    const sent = recording.pocketsync_id;
+    return {
+      id: recording.id,
+      title: recording.title,
+      deviceName: recording.device_name,
+      kind: recording.kind,
+      status: recording.status,
+      startedAt: recording.started_at,
+      duration: recording.duration,
+      size: recording.size,
+      videoType: recording.video && path.extname(recording.video).slice(1),
+      hasAudio: Boolean(recording.audio),
+      peaks: recording.peaks ? JSON.parse(recording.peaks) : [],
+      error: recording.error,
+      sent: Boolean(sent),
+      sentUrl: sent && url ? `${url}/#${sent}` : null,
+    };
+  }
+
+  function findRecording(req) {
+    const recording = store.getRecording(req.params.id);
+    if (!recording) throw new RecordingError(404, 'Recording not found.');
+    return recording;
+  }
+
+  api.get('/recordings', (_req, res) => {
+    res.json({ recordings: store.listRecordings().map(describe), pocketSync: pocketSync()?.url ?? null });
+  });
+
+  api.post('/recordings', (req, res) => {
+    res.json({ id: recordings.start({ deviceId: req.body?.deviceId, kind: req.body?.kind }) });
+  });
+
+  api.post('/recordings/:id/chunks/:seq', express.raw({ type: '*/*', limit: '64mb' }), (req, res) => {
+    findRecording(req);
+    if (!Buffer.isBuffer(req.body)) throw new RecordingError(400, 'The recording piece is empty.');
+    recordings.addChunk(req.params.id, Number(req.params.seq), req.body);
+    res.json({ ok: true });
+  });
+
+  api.post('/recordings/:id/finish', (req, res) => {
+    // The server may have ended it already, if this browser was offline for a while.
+    if (findRecording(req).status === 'recording') recordings.finish(req.params.id);
+    res.json({ ok: true });
+  });
+
+  api.get('/recordings/:id/:file(video|audio|thumb|original)', (req, res, next) => {
+    const recording = findRecording(req);
+    const file = recordings.file(recording, req.params.file);
+    if (!file) throw new RecordingError(404, 'File not found.');
+    // Files never change once they are ready.
+    res.set('Cache-Control', 'private, max-age=31536000, immutable');
+    const options = { cacheControl: false };
+    if (req.query.download !== undefined) {
+      const when = new Date(recording.started_at).toISOString().slice(0, 16).replace(/[T:]/g, '-');
+      const name = (recording.title || recording.device_name).replace(/[^\p{L}\p{N}]+/gu, '-');
+      res.download(file, `${name}-${when}${path.extname(file) || '.webm'}`, options, (err) => err && next(err));
+    } else {
+      res.sendFile(file, options, (err) => err && next(err));
+    }
+  });
+
+  api.patch('/recordings/:id', (req, res) => {
+    findRecording(req);
+    store.updateRecording(req.params.id, { title: cleanName(req.body?.title) });
+    hub.notifyRecordings();
+    res.json({ ok: true });
+  });
+
+  api.delete('/recordings/:id', (req, res) => {
+    findRecording(req);
+    recordings.remove(req.params.id);
+    res.json({ ok: true });
+  });
+
+  api.post('/recordings/:id/send', async (req, res, next) => {
+    try {
+      const recording = findRecording(req);
+      const connection = pocketSync();
+      if (!connection) throw new RecordingError(409, 'Connect pocket-sync first.');
+      const file = recordings.file(recording, 'audio');
+      if (!file) throw new RecordingError(409, 'This recording has no sound to transcribe.');
+      const result = await sendAudio({
+        ...connection,
+        file,
+        title: cleanName(req.body?.title) || recording.title || recording.device_name,
+        recordedAt: recording.started_at,
+      });
+      store.updateRecording(recording.id, { pocketsync_id: result.id });
+      hub.notifyRecordings();
+      res.json({ ok: true, url: `${connection.url}/#${result.id}` });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // The token is never sent back to the browser.
+  api.put('/pocketsync', async (req, res, next) => {
+    try {
+      const url = cleanServerUrl(req.body?.url);
+      const token = text(req.body?.token).trim();
+      if (!url) throw new RecordingError(400, 'Enter an address like https://pocketsync.example.com');
+      if (!/^psk_[\w-]+$/.test(token)) throw new RecordingError(400, 'Paste an upload token. It starts with psk_');
+      await checkConnection(url, token);
+      store.setSetting('pocketsync', { url, token });
+      hub.notifyRecordings();
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  api.delete('/pocketsync', (_req, res) => {
+    store.setSetting('pocketsync', null);
+    hub.notifyRecordings();
+    res.json({ ok: true });
+  });
+
   api.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
 
-  app.use((err, _req, res, _next) => {
+  app.use((err, _req, res, next) => {
+    if (res.headersSent) return next(err);
+    if (err instanceof RecordingError) return res.status(err.status).json({ error: err.message });
+    if (err instanceof PocketSyncError) return res.status(502).json({ error: err.message });
     if (!err.status || err.status >= 500) console.error(err);
     res.status(err.status || 500).json({ error: 'The server could not handle that request.' });
   });
@@ -253,6 +386,7 @@ function createServer({
 
   // Drops dead mobile connections and browsers whose login has ended.
   const heartbeat = setInterval(() => {
+    recordings.finishIdle();
     for (const ws of wss.clients) {
       if (!ws.isAlive) {
         ws.terminate();
@@ -275,10 +409,11 @@ function createServer({
       server.close(resolve);
       server.closeAllConnections();
     });
+    await recordings.queue;
     store.close();
   }
 
-  return { server, store, setupCode, close };
+  return { server, store, recordings, setupCode, close };
 }
 
 module.exports = { createServer, cleanServerUrl };

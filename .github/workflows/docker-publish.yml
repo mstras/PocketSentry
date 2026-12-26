@@ -26,7 +26,9 @@ jobs:
 
       - name: Test server
         working-directory: server
-        run: npm ci && npm test
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          npm ci && npm test
 
       - name: Test the compose stack with its relay
         env:
@@ -38,6 +40,7 @@ jobs:
           docker compose up -d
           sleep 5
           docker compose logs
+          docker compose exec -T pocketsentry ffmpeg -version | head -1
           secret="$(sudo sed -n 's/^static-auth-secret=//p' data/turn/turnserver.conf)"
           echo "::add-mask::$secret"
           docker compose exec -T turn sh -c \
