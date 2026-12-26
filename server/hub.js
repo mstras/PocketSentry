@@ -35,6 +35,11 @@ class Hub {
     }
   }
 
+  // Tells open dashboards to load the recordings list again.
+  notifyRecordings() {
+    for (const viewer of this.viewers) send(viewer, { type: 'recordings' });
+  }
+
   notifyPaired(device) {
     for (const viewer of this.viewers) {
       send(viewer, { type: 'paired', deviceId: device.id, name: device.name });

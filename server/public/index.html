@@ -45,6 +45,10 @@
   <main id="appView" class="container hidden">
     <header>
       <h1 class="brand"><svg aria-hidden="true"><use href="#mark" /></svg>PocketSentry</h1>
+      <nav class="tabs" aria-label="Main">
+        <a href="#devices" id="devicesTab">Devices<span id="liveDot" class="live-dot hidden"><span class="sr">, live now</span></span></a>
+        <a href="#recordings" id="recordingsTab">Recordings<span id="recordingCount" class="count"></span></a>
+      </nav>
       <div class="actions">
         <div class="segmented" role="group" aria-label="Color theme">
           <button type="button" data-theme-choice="light">Light</button>
@@ -58,6 +62,7 @@
 
     <p id="offline" class="notice hidden" role="status">Lost the connection to the server. Reconnecting…</p>
 
+    <div id="devicesView" class="view">
     <section id="liveSection" class="hidden">
       <h2>Live now</h2>
       <div id="live" class="tiles"></div>
@@ -72,7 +77,39 @@
       <h2>No devices yet</h2>
       <p class="soft">Install PocketSentry on an Android phone, then choose Add device to pair it.</p>
     </section>
+    </div>
+
+    <div id="recordingsView" class="view hidden">
+      <section>
+        <div class="library-head">
+          <div>
+            <h2>Recordings</h2>
+            <p id="librarySummary" class="soft"></p>
+          </div>
+          <button type="button" id="pocketSyncBtn" class="btn outline">Connect pocket-sync</button>
+        </div>
+        <div id="recordingTools" class="library-tools hidden">
+          <div class="segmented" role="group" aria-label="Type">
+            <button type="button" data-kind="all" aria-pressed="true">All</button>
+            <button type="button" data-kind="video" aria-pressed="false">Video</button>
+            <button type="button" data-kind="audio" aria-pressed="false">Sound</button>
+          </div>
+          <input id="recordingSearch" type="search" placeholder="Search by name, device or day" aria-label="Search recordings" />
+        </div>
+      </section>
+      <div id="recordingDays" class="view"></div>
+      <p id="noMatches" class="soft hidden">No recordings match.</p>
+      <section id="noRecordings" class="panel empty hidden">
+        <h2>No recordings yet</h2>
+        <p class="soft">While you watch or listen to a device, choose Record. It is saved here.</p>
+      </section>
+    </div>
   </main>
+
+  <div id="toast" class="toast hidden" role="status">
+    <span id="toastText"></span>
+    <button type="button" id="toastAction" class="link"></button>
+  </div>
 
   <div id="menu" class="menu" popover>
     <button type="button" id="menuRename">Rename</button>
@@ -146,6 +183,91 @@
     </form>
   </dialog>
 
+  <dialog id="playerDialog" class="player" aria-labelledby="playerTitle">
+    <div class="player-head">
+      <div class="info">
+        <h2 id="playerTitle" class="name"></h2>
+        <p id="playerInfo" class="soft small"></p>
+      </div>
+      <button type="button" class="btn icon" data-close aria-label="Close">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" /></svg>
+      </button>
+    </div>
+    <div id="playerMedia" class="player-media"></div>
+    <div id="playerWave" class="player-wave" title="Click to jump"></div>
+    <p id="playerError" class="error" role="alert"></p>
+    <div class="player-send">
+      <button type="button" id="playerSend" class="btn primary">Send to pocket-sync</button>
+      <p id="playerSent" class="sent">Sent to pocket-sync <a id="playerSentLink" class="link" target="_blank" rel="noopener">Open it there</a></p>
+    </div>
+    <div id="playerFiles" class="files"></div>
+    <div class="buttons">
+      <button type="button" id="playerRename" class="link">Rename</button>
+      <button type="button" id="playerDelete" class="link danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="titleDialog" class="narrow">
+    <form id="titleForm" class="stack">
+      <h2>Rename recording</h2>
+      <label>Name
+        <input id="titleInput" maxlength="60" />
+      </label>
+      <p id="titleError" class="error" role="alert"></p>
+      <div class="buttons">
+        <button class="btn primary">Save</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="deleteDialog" class="narrow">
+    <form id="deleteForm" class="stack">
+      <div>
+        <h2>Delete recording?</h2>
+        <p id="deleteText" class="soft"></p>
+      </div>
+      <p id="deleteError" class="error" role="alert"></p>
+      <div class="buttons">
+        <button class="btn primary">Delete</button>
+        <button type="button" class="btn" data-close autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pocketSyncDialog" class="narrow">
+    <form id="pocketSyncForm" class="stack">
+      <div>
+        <h2>Connect pocket-sync</h2>
+        <p class="soft">Sends the sound of a recording there, to be transcribed. In pocket-sync, open Settings, Share from your phone, and choose Create upload token.</p>
+      </div>
+      <label>pocket-sync address
+        <input id="pocketSyncUrl" type="url" placeholder="https://pocketsync.example.com" required />
+      </label>
+      <label>Upload token
+        <input id="pocketSyncToken" type="password" placeholder="psk_…" autocomplete="off" required />
+      </label>
+      <p id="pocketSyncError" class="error" role="alert"></p>
+      <div class="buttons">
+        <button id="pocketSyncSave" class="btn primary">Connect</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="button" id="pocketSyncDisconnect" class="btn">Disconnect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="recordingTemplate">
+    <button type="button" class="clip">
+      <span class="cover">
+        <span class="play" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" d="M6 3.500v13l11-6.500z" /></svg></span>
+        <span class="length"></span>
+      </span>
+      <span class="name"></span>
+      <span class="status"></span>
+      <span class="sent">In pocket-sync</span>
+    </button>
+  </template>
+
   <template id="rowTemplate">
     <div class="device-row">
       <div class="info">
@@ -181,6 +303,7 @@
     </article>
   </template>
 
-  <script src="app.js"></script>
+  <script src="app.js" defer></script>
+  <script src="recordings.js" defer></script>
 </body>
 </html>
