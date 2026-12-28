@@ -242,6 +242,15 @@ class DeviceCard {
     refreshSections();
   }
 
+  // The buttons keep their size and place. Only the icon and the short word change.
+  setControl(action, on, word, description) {
+    const button = this.tileButton(action);
+    button.classList.toggle('on', on);
+    button.querySelector('span').textContent = word;
+    button.title = description;
+    button.setAttribute('aria-label', description);
+  }
+
   // The red dot shows only once the stream is really playing.
   label(text, live = false) {
     const label = this.tile.querySelector('.live-label');
@@ -256,7 +265,9 @@ class DeviceCard {
     this.busy = false;
     this.openTile();
     this.label('Connecting…');
-    this.tileButton('swap').textContent = mode === 'audio' ? 'Turn video on' : 'Audio only';
+    if (mode === 'audio') this.setControl('swap', true, 'Video', 'Turn video on');
+    else this.setControl('swap', false, 'Sound', 'Sound only');
+    this.setControl('record', false, 'Record', 'Start recording');
     this.tileButton('record').disabled = true;
     show(this.tileButton('camera'), false);
     send({ type: 'start', deviceId: this.id, mode, takeOver });
@@ -333,7 +344,7 @@ class DeviceCard {
     if (!this.tile) return;
     this.camera = camera;
     const button = this.tileButton('camera');
-    button.textContent = camera === 'front' ? 'Use rear camera' : 'Use front camera';
+    this.setControl('camera', false, 'Flip', camera === 'front' ? 'Use rear camera' : 'Use front camera');
     button.disabled = false;
   }
 
@@ -393,13 +404,13 @@ class DeviceCard {
   }
 
   toggleRecording() {
-    const button = this.tileButton('record');
+    const time = this.tile.querySelector('.record-time');
     if (this.recorder) {
       this.recorder.stop();
       this.recorder = null;
       clearInterval(this.recordTimer);
-      button.textContent = 'Record';
-      button.classList.remove('recording');
+      show(time, false);
+      this.setControl('record', false, 'Record', 'Start recording');
       return;
     }
     if (!this.video.srcObject) return;
@@ -414,10 +425,11 @@ class DeviceCard {
       },
     });
     this.recorder = upload;
-    const tick = () => { button.textContent = `Stop recording ${clock((Date.now() - upload.startedAt) / 1000)}`; };
+    const tick = () => { time.textContent = clock((Date.now() - upload.startedAt) / 1000); };
     this.recordTimer = setInterval(tick, 1000);
     tick();
-    button.classList.add('recording');
+    show(time, true);
+    this.setControl('record', true, 'Finish', 'Finish recording');
   }
 
   remove() {
