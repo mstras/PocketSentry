@@ -51,9 +51,9 @@ Phones you are watching appear under **Live now**. The rest are listed below.
 | --- | --- |
 | **Watch** | Streams video and sound |
 | **Listen** | Streams sound only |
-| **Audio only** / **Turn video on** | Switches a live stream between the two |
-| **Use front camera** / **Use rear camera** | Switches the phone's camera during a video stream. Each phone starts with the one you used last |
-| **Record** | Saves the stream to [Recordings](#recordings) until you stop recording or stop the stream |
+| **Sound** / **Video** | Switches a live stream between sound only and video |
+| **Flip** | Switches between the phone's front and rear camera during a video stream. Each phone starts with the one you used last |
+| **Record** / **Finish** | Saves the stream to [Recordings](#recordings) until you finish or stop the stream. The time shows on the picture |
 | **Stop** | Turns off the phone's camera and microphone. Closing the dashboard does too |
 | **…** | Renames or removes a phone |
 | **Take over** | Moves a stream here from another browser. One browser can watch a phone at a time |

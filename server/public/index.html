@@ -290,14 +290,29 @@
         <video autoplay playsinline controls></video>
         <div class="levels hidden" aria-hidden="true"></div>
         <div class="live-label" role="status"></div>
+        <div class="record-time hidden" role="timer" aria-label="Recording time"></div>
       </div>
       <div class="tile-foot">
         <h3 class="name"></h3>
-        <div class="buttons">
-          <button class="btn" data-action="swap"></button>
-          <button class="btn hidden" data-action="camera"></button>
-          <button class="btn" data-action="record">Record</button>
-          <button class="btn primary" data-action="stop">Stop</button>
+        <div class="controls">
+          <button class="btn" data-action="swap">
+            <svg class="when-off" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
+            <svg class="when-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h12v12H3zM15 11l6-4v10l-6-4z" /></svg>
+            <span></span>
+          </button>
+          <button class="btn hidden" data-action="camera">
+            <svg class="" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 0 0-14.500-3.500L4 9M4 4v5h5M4 13a8 8 0 0 0 14.500 3.500L20 15M20 20v-5h-5" /></svg>
+            <span>Flip</span>
+          </button>
+          <button class="btn" data-action="record">
+            <svg class="when-off" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="currentColor" /></svg>
+            <svg class="when-on" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
+            <span></span>
+          </button>
+          <button class="btn primary" data-action="stop">
+            <svg class="" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18" /></svg>
+            <span>Stop</span>
+          </button>
         </div>
       </div>
     </article>

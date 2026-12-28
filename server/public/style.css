@@ -220,10 +220,6 @@ header {
   flex: 1 0 auto;
 }
 
-.btn.recording {
-  color: var(--live);
-}
-
 .link {
   padding: 0;
   border: 0;
@@ -398,7 +394,7 @@ video {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 28px);
+  max-width: calc(100% - 140px);
   padding: 6px 12px;
   border-radius: 9px;
   background: rgba(10, 15, 13, 0.82);
@@ -416,13 +412,82 @@ video {
   background: #ff6a4a;
 }
 
-.tile-foot {
+.record-time {
+  position: absolute;
+  right: 14px;
+  top: 14px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #b93119;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-time::before {
+  content: 'REC';
+}
+
+.tile-foot {
+  container-type: inline-size;
+  display: grid;
   gap: 12px;
-  padding: 14px 16px 16px 20px;
+  padding: 14px 16px 16px;
+}
+
+/* Equal columns, so no button moves when the words in another one change. */
+.controls {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.controls .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 62px;
+  padding: 0 4px;
+  font-size: 14px;
+}
+
+.controls svg {
+  width: 22px;
+  height: 22px;
+}
+
+.controls .btn:not(.on) .when-on,
+.controls .on .when-off {
+  display: none;
+}
+
+.controls [data-action='record'] svg {
+  color: var(--live);
+}
+
+.controls [data-action='record'].on {
+  background: var(--live);
+  color: var(--panel);
+}
+
+.controls [data-action='record'].on svg {
+  color: inherit;
+}
+
+@container (min-width: 440px) {
+  .controls .btn {
+    flex-direction: row;
+    gap: 8px;
+    min-height: 48px;
+    font-size: 16px;
+  }
 }
 
 /* Device list */
