@@ -705,7 +705,30 @@ dialog::backdrop {
   gap: 24px 20px;
 }
 
+.clip-card {
+  position: relative;
+  container-type: inline-size;
+}
+
+/* Sits beside the name. The text leaves room for it. */
+.clip-delete {
+  position: absolute;
+  top: calc(100cqw * 9 / 16 + 4px);
+  right: 0;
+}
+
+.clip-delete:hover {
+  color: var(--live);
+}
+
+.clip .name,
+.clip .status,
+.clip .sent {
+  padding-right: 48px;
+}
+
 .clip {
+  width: 100%;
   display: grid;
   gap: 2px;
   align-content: start;

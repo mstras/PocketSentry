@@ -229,8 +229,12 @@ function recordingCard(rec) {
   q('.status').textContent = [timeOf(rec.startedAt), rec.title && rec.deviceName, rec.kind === 'audio' && 'Sound only']
     .filter(Boolean).join(' · ');
   show(q('.sent'), rec.sent);
-  card.disabled = !ready && rec.status !== 'failed';
-  card.onclick = () => openPlayer(rec.id);
+  const finished = ready || rec.status === 'failed';
+  q('.clip').disabled = !finished;
+  q('.clip').onclick = () => openPlayer(rec.id);
+  show(q('.clip-delete'), finished);
+  q('.clip-delete').setAttribute('aria-label', `Delete ${titleOf(rec)}, ${timeOf(rec.startedAt)}`);
+  q('.clip-delete').onclick = () => askToDelete(rec);
   return card;
 }
 
@@ -270,7 +274,6 @@ function openPlayer(id) {
   show($('playerWave'), Boolean(media && rec.peaks.length));
   refreshPlayer();
   $('playerDialog').showModal();
-  media?.play().catch(() => { /* the browser wants a click first */ });
 }
 
 // Fills in everything that can change while the player is open.
@@ -378,17 +381,23 @@ $('titleForm').addEventListener('submit', async (event) => {
   }
 });
 
-$('playerDelete').addEventListener('click', () => {
+let deleteId = null;
+
+function askToDelete(rec) {
+  deleteId = rec.id;
+  const what = `${dayOf(rec.startedAt)}, ${timeOf(rec.startedAt)}${rec.duration ? `, ${clock(rec.duration)} long` : ''}.`;
   $('deleteError').textContent = '';
-  $('deleteText').textContent = openRecording().sent
-    ? 'It is deleted from PocketSentry for good. The copy in pocket-sync stays.'
-    : 'It is deleted for good.';
+  $('deleteTitle').textContent = `Delete ${titleOf(rec)}?`;
+  $('deleteText').textContent = rec.sent
+    ? `${what} It is deleted from PocketSentry for good. The copy in pocket-sync stays.`
+    : `${what} It is deleted for good.`;
   $('deleteDialog').showModal();
-});
+}
+$('playerDelete').addEventListener('click', () => askToDelete(openRecording()));
 $('deleteForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   try {
-    await api('DELETE', `/api/recordings/${library.openId}`);
+    await api('DELETE', `/api/recordings/${deleteId}`);
     $('deleteDialog').close();
   } catch (err) {
     $('deleteError').textContent = err.message;

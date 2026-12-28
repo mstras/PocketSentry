@@ -224,7 +224,7 @@
   <dialog id="deleteDialog" class="narrow">
     <form id="deleteForm" class="stack">
       <div>
-        <h2>Delete recording?</h2>
+        <h2 id="deleteTitle">Delete recording?</h2>
         <p id="deleteText" class="soft"></p>
       </div>
       <p id="deleteError" class="error" role="alert"></p>
@@ -257,15 +257,20 @@
   </dialog>
 
   <template id="recordingTemplate">
-    <button type="button" class="clip">
-      <span class="cover">
-        <span class="play" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" d="M6 3.500v13l11-6.500z" /></svg></span>
-        <span class="length"></span>
-      </span>
-      <span class="name"></span>
-      <span class="status"></span>
-      <span class="sent">In pocket-sync</span>
-    </button>
+    <article class="clip-card">
+      <button type="button" class="clip">
+        <span class="cover">
+          <span class="play" aria-hidden="true"><svg viewBox="0 0 20 20"><path fill="currentColor" d="M6 3.500v13l11-6.500z" /></svg></span>
+          <span class="length"></span>
+        </span>
+        <span class="name"></span>
+        <span class="status"></span>
+        <span class="sent">In pocket-sync</span>
+      </button>
+      <button type="button" class="btn icon clip-delete" title="Delete">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
+      </button>
+    </article>
   </template>
 
   <template id="rowTemplate">

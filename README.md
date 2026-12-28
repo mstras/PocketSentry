@@ -64,7 +64,7 @@ The theme choice is remembered in each browser. The app has its own switch.
 
 ![The recordings library](assets/recordings.png)
 
-Everything you record is kept on your server under **Recordings**, grouped by day. Open one to play it, jump around by clicking the waveform, rename it or delete it. **Download** saves the video, or just the sound. On phones and some computers, **Share** passes either one to another app.
+Everything you record is kept on your server under **Recordings**, grouped by day. Open one to play it, jump around by clicking the waveform or rename it. The bin icon deletes a recording, after asking first. **Download** saves the video, or just the sound. On phones and some computers, **Share** passes either one to another app.
 
 Recording happens in the browser you are watching from, which sends it to the server every 2 seconds. If the tab closes, you keep what was recorded up to then. The server has no time limit and never deletes recordings itself. Video takes roughly 1 GB an hour. New recordings are refused when less than 500 MB of disk space is left.
 
